@@ -1,0 +1,90 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum PlatformRole {
+  SUPER_ADMIN
+  USER
+}
+
+enum AppRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+// Bảng lưu trữ Người dùng hệ thống
+model User {
+  id           String       @id @default(uuid())
+  name         String?
+  email        String       @unique
+  passwordHash String?      @map("password_hash")
+  image        String?      // URL ảnh đại diện / avatar
+  platformRole PlatformRole @default(USER) @map("platform_role")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  ownedApps    AppDefinition[] @relation("AppOwner")
+  memberships  AppMember[]
+
+  @@map("users")
+}
+
+// Bảng phân quyền thành viên theo từng ứng dụng (Multi-tenant App Level)
+model AppMember {
+  id        String   @id @default(uuid())
+  appId     String   @map("app_id")
+  userId    String   @map("user_id")
+  role      AppRole  @default(VIEWER)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  app       AppDefinition @relation(fields: [appId], references: [appId], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([appId, userId], name: "app_user_unique")
+  @@index([userId])
+  @@map("app_members")
+}
+
+// Bảng lưu trữ bản thiết kế ứng dụng (Meta Schema)
+model AppDefinition {
+  id          String   @id @default(uuid())
+  appId       String   @unique @map("app_id")
+  appName     String   @map("app_name")
+  description String?
+  spec        Json     // Lưu toàn bộ App Spec JSON
+  ownerId     String?  @map("owner_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  owner       User?           @relation("AppOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  members     AppMember[]
+  records     AppDataRecord[]
+
+  @@map("app_definitions")
+}
+
+// Bảng lưu trữ toàn bộ dữ liệu thực tế dạng JSONB
+model AppDataRecord {
+  id          String   @id @default(uuid())
+  appId       String   @map("app_id")
+  entityName  String   @map("entity_name")
+  data        Json     // Dữ liệu linh hoạt của từng bản ghi
+  createdBy   String?  @map("created_by")
+  updatedBy   String?  @map("updated_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  appDefinition AppDefinition @relation(fields: [appId], references: [appId], onDelete: Cascade)
+
+  @@index([appId, entityName], name: "idx_app_entity")
+  @@index([appId, entityName, createdAt(sort: Desc)], name: "idx_app_entity_created")
+  @@index([data(ops: JsonbOps)], type: Gin, name: "idx_records_data_gin")
+  @@map("app_data_records")
+}

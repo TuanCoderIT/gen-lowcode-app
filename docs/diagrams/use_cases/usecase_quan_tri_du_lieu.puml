@@ -1,0 +1,116 @@
+@startuml usecase_quan_tri_du_lieu
+' ==============================================================================
+' HỆ THỐNG GENERATIVE LOW-CODE APPLICATION PLATFORM (GenLCDP)
+' PHÂN HỆ 2: VẬN HÀNH VÀ QUẢN TRỊ DỮ LIỆU NGHIỆP VỤ
+' Phục vụ: Báo cáo Đồ án Tốt nghiệp
+' ==============================================================================
+
+left to right direction
+
+' --- CẤU HÌNH GIAO DIỆN & PHÔNG CHỮ (TIMES NEW ROMAN, CỠ CHỮ 12) ---
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam packageFontSize 13
+skinparam packageFontStyle bold
+skinparam actorFontSize 12
+skinparam usecaseFontSize 12
+skinparam arrowFontSize 11
+skinparam noteFontSize 11
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam actorBorderColor #1A365D
+skinparam actorBackgroundColor #EBF8FF
+skinparam usecaseBorderColor #2B6CB0
+skinparam usecaseBackgroundColor #F7FAFC
+skinparam packageBorderColor #4A5568
+skinparam arrowColor #2D3748
+
+' --- TÁC NHÂN ---
+actor "Người xem\n(Viewer)" as Viewer
+actor "Biên tập viên\n(Editor)" as Editor
+actor "Quản trị viên\n(Admin)" as Admin
+actor "Dịch vụ AI\n(Google Gemini)" as AIService <<Supporting System>>
+actor "Hệ thống bên ngoài\n(Webhook Consumer)" as WebhookSystem <<Supporting System>>
+
+' Kế thừa vai trò (RBAC)
+Viewer <|-- Editor
+Editor <|-- Admin
+
+' --- PHẠM VI HỆ THỐNG ---
+rectangle "Phân hệ Vận hành & Quản trị Dữ liệu (Generic JSONB Runtime Engine)" {
+
+    ' Nhóm xem dữ liệu
+    package "Hiển thị & Tra cứu Dữ liệu Đa chế độ" {
+        usecase "UC2.1: Xem danh sách bản ghi (Dynamic Table)" as UC_Table
+        usecase "Tìm kiếm, sắp xếp & phân trang" as UC_SearchSort
+        usecase "Quản lý & lưu bộ lọc tùy chỉnh (Saved Views)" as UC_SavedViews
+
+        usecase "UC2.2: Xem bảng thống kê trực quan (Dynamic Dashboard)" as UC_Dashboard
+        usecase "UC2.3: Xem & chuyển trạng thái theo thẻ (Kanban Board)" as UC_Kanban
+        usecase "Kiểm tra điều kiện chuyển bước (Validate Transition)" as UC_ValidateWorkflow
+    }
+
+    ' Nhóm thao tác dữ liệu
+    package "Thao tác Bản ghi Dữ liệu (Dynamic CRUD)" {
+        usecase "UC2.4: Thêm mới bản ghi (Create Record)" as UC_Create
+        usecase "UC2.5: Chỉnh sửa bản ghi (Update Record)" as UC_Update
+        usecase "UC2.6: Xóa bản ghi (Delete Record)" as UC_Delete
+
+        usecase "Kiểm thực dữ liệu động (Runtime Zod Validation)" as UC_ZodValidate
+        usecase "Tải lên tệp đính kèm (File Upload)" as UC_Upload
+        usecase "Tham chiếu liên kết dữ liệu (Relation / Lookup)" as UC_Relation
+    }
+
+    ' Nhóm công cụ dữ liệu
+    package "Công cụ Xử lý Dữ liệu Hàng loạt" {
+        usecase "UC2.7: Nhập dữ liệu từ Excel / CSV (Import Wizard)" as UC_Import
+        usecase "Ánh xạ cột & xác thực từng dòng" as UC_ImportValidate
+        usecase "UC2.8: Xuất dữ liệu ra file (Export CSV / JSON)" as UC_Export
+        usecase "UC2.9: Sinh dữ liệu mẫu thử nghiệm (Mock Data)" as UC_MockData
+    }
+
+    usecase "UC2.10: Nhận thông báo biến động dữ liệu" as UC_Notification
+}
+
+' --- LIÊN KẾT TÁC NHÂN ---
+' Viewer có quyền xem, tra cứu, xuất dữ liệu
+Viewer --> UC_Table
+Viewer --> UC_Dashboard
+Viewer --> UC_Kanban
+Viewer --> UC_Export
+Viewer --> UC_Notification
+
+' Editor có quyền thêm, sửa bản ghi
+Editor --> UC_Create
+Editor --> UC_Update
+Editor --> UC_SavedViews
+
+' Admin có toàn quyền (bao gồm xóa, import, mock data)
+Admin --> UC_Delete
+Admin --> UC_Import
+Admin --> UC_MockData
+
+' --- QUAN HỆ INCLUDE & EXTEND ---
+UC_Table <.. UC_SearchSort : <<extend>>
+UC_Table <.. UC_SavedViews : <<extend>>
+
+UC_Kanban .> UC_ValidateWorkflow : <<include>>
+
+UC_Create .> UC_ZodValidate : <<include>>
+UC_Update .> UC_ZodValidate : <<include>>
+UC_Create <.. UC_Upload : <<extend>>
+UC_Update <.. UC_Upload : <<extend>>
+UC_Create <.. UC_Relation : <<extend>>
+UC_Update <.. UC_Relation : <<extend>>
+
+UC_Import .> UC_ImportValidate : <<include>>
+
+' --- KẾT NỐI HỆ THỐNG PHỤ TRỢ ---
+UC_MockData ..> AIService : <<sinh dữ liệu ngẫu nhiên hợp lệ>>
+UC_Create ..> WebhookSystem : <<kích hoạt webhook>>
+UC_Update ..> WebhookSystem : <<kích hoạt webhook>>
+UC_Delete ..> WebhookSystem : <<kích hoạt webhook>>
+
+@enduml
+

@@ -1,0 +1,230 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680">
+  <rect width="1200" height="680" fill="#F8FAFC"/>
+
+  <!-- Outer Window Frame -->
+  <rect x="60" y="30" width="1080" height="620" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 4px 6px -1px rgba(0,0,0,0.05))"/>
+
+  <!-- Kanban Header -->
+  <g transform="translate(95, 60)">
+    <rect x="0" y="0" width="140" height="18" rx="4" fill="#0F172A"/>
+    <rect x="0" y="26" width="280" height="11" rx="3" fill="#64748B"/>
+    <rect x="910" y="10" width="80" height="12" rx="3" fill="#94A3B8"/>
+  </g>
+  
+    <g>
+      <circle cx="75" cy="75" r="15" fill="#0F172A" stroke="#FFFFFF" stroke-width="2.5" filter="drop-shadow(0px 2px 3px rgba(0,0,0,0.25))"/>
+      <text x="75" y="75" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">1</text>
+    </g>
+
+  <!-- 3 Kanban Columns / Lanes Grid -->
+  <g transform="translate(95, 125)">
+    
+      <g transform="translate(0, 0)">
+        <!-- Lane Container -->
+        <rect x="0" y="0" width="320" height="485" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+        
+        <!-- Lane Header -->
+        <g transform="translate(16, 16)">
+          <rect x="0" y="2" width="110" height="14" rx="3" fill="#0F172A"/>
+          <rect x="250" y="0" width="34" height="20" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+          <rect x="262" y="5" width="10" height="10" rx="2" fill="#64748B"/>
+        </g>
+        
+        <!-- Cards List -->
+        <g transform="translate(14, 52)">
+          
+            <g transform="translate(0, 0)">
+              <rect x="0" y="0" width="292" height="120" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.05))"/>
+              <!-- Drag Handle Bar -->
+              <rect x="14" y="14" width="26" height="4" rx="2" fill="#CBD5E1"/>
+              <!-- Card Title -->
+              <rect x="14" y="28" width="180" height="15" rx="3" fill="#0F172A"/>
+              <!-- Metadata Field 1 -->
+              <rect x="14" y="56" width="60" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="180" y="56" width="95" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 2 -->
+              <rect x="14" y="74" width="75" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="195" y="74" width="80" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 3 -->
+              <rect x="14" y="92" width="50" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="210" y="92" width="65" height="10" rx="2" fill="#475569"/>
+            </g>
+          
+            <g transform="translate(0, 135)">
+              <rect x="0" y="0" width="292" height="120" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.05))"/>
+              <!-- Drag Handle Bar -->
+              <rect x="14" y="14" width="26" height="4" rx="2" fill="#CBD5E1"/>
+              <!-- Card Title -->
+              <rect x="14" y="28" width="180" height="15" rx="3" fill="#0F172A"/>
+              <!-- Metadata Field 1 -->
+              <rect x="14" y="56" width="60" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="180" y="56" width="95" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 2 -->
+              <rect x="14" y="74" width="75" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="195" y="74" width="80" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 3 -->
+              <rect x="14" y="92" width="50" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="210" y="92" width="65" height="10" rx="2" fill="#475569"/>
+            </g>
+          
+            <g transform="translate(0, 270)">
+              <rect x="0" y="0" width="292" height="120" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.05))"/>
+              <!-- Drag Handle Bar -->
+              <rect x="14" y="14" width="26" height="4" rx="2" fill="#CBD5E1"/>
+              <!-- Card Title -->
+              <rect x="14" y="28" width="180" height="15" rx="3" fill="#0F172A"/>
+              <!-- Metadata Field 1 -->
+              <rect x="14" y="56" width="60" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="180" y="56" width="95" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 2 -->
+              <rect x="14" y="74" width="75" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="195" y="74" width="80" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 3 -->
+              <rect x="14" y="92" width="50" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="210" y="92" width="65" height="10" rx="2" fill="#475569"/>
+            </g>
+          
+        </g>
+      </g>
+    
+      <g transform="translate(340, 0)">
+        <!-- Lane Container -->
+        <rect x="0" y="0" width="320" height="485" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+        
+        <!-- Lane Header -->
+        <g transform="translate(16, 16)">
+          <rect x="0" y="2" width="130" height="14" rx="3" fill="#0F172A"/>
+          <rect x="250" y="0" width="34" height="20" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+          <rect x="262" y="5" width="10" height="10" rx="2" fill="#64748B"/>
+        </g>
+        
+        <!-- Cards List -->
+        <g transform="translate(14, 52)">
+          
+            <g transform="translate(0, 0)">
+              <rect x="0" y="0" width="292" height="120" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.05))"/>
+              <!-- Drag Handle Bar -->
+              <rect x="14" y="14" width="26" height="4" rx="2" fill="#CBD5E1"/>
+              <!-- Card Title -->
+              <rect x="14" y="28" width="180" height="15" rx="3" fill="#0F172A"/>
+              <!-- Metadata Field 1 -->
+              <rect x="14" y="56" width="60" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="180" y="56" width="95" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 2 -->
+              <rect x="14" y="74" width="75" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="195" y="74" width="80" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 3 -->
+              <rect x="14" y="92" width="50" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="210" y="92" width="65" height="10" rx="2" fill="#475569"/>
+            </g>
+          
+            <g transform="translate(0, 135)">
+              <rect x="0" y="0" width="292" height="120" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.05))"/>
+              <!-- Drag Handle Bar -->
+              <rect x="14" y="14" width="26" height="4" rx="2" fill="#CBD5E1"/>
+              <!-- Card Title -->
+              <rect x="14" y="28" width="180" height="15" rx="3" fill="#0F172A"/>
+              <!-- Metadata Field 1 -->
+              <rect x="14" y="56" width="60" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="180" y="56" width="95" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 2 -->
+              <rect x="14" y="74" width="75" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="195" y="74" width="80" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 3 -->
+              <rect x="14" y="92" width="50" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="210" y="92" width="65" height="10" rx="2" fill="#475569"/>
+            </g>
+          
+        </g>
+      </g>
+    
+      <g transform="translate(680, 0)">
+        <!-- Lane Container -->
+        <rect x="0" y="0" width="320" height="485" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+        
+        <!-- Lane Header -->
+        <g transform="translate(16, 16)">
+          <rect x="0" y="2" width="95" height="14" rx="3" fill="#0F172A"/>
+          <rect x="250" y="0" width="34" height="20" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+          <rect x="262" y="5" width="10" height="10" rx="2" fill="#64748B"/>
+        </g>
+        
+        <!-- Cards List -->
+        <g transform="translate(14, 52)">
+          
+            <g transform="translate(0, 0)">
+              <rect x="0" y="0" width="292" height="120" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.05))"/>
+              <!-- Drag Handle Bar -->
+              <rect x="14" y="14" width="26" height="4" rx="2" fill="#CBD5E1"/>
+              <!-- Card Title -->
+              <rect x="14" y="28" width="180" height="15" rx="3" fill="#0F172A"/>
+              <!-- Metadata Field 1 -->
+              <rect x="14" y="56" width="60" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="180" y="56" width="95" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 2 -->
+              <rect x="14" y="74" width="75" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="195" y="74" width="80" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 3 -->
+              <rect x="14" y="92" width="50" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="210" y="92" width="65" height="10" rx="2" fill="#475569"/>
+            </g>
+          
+            <g transform="translate(0, 135)">
+              <rect x="0" y="0" width="292" height="120" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.05))"/>
+              <!-- Drag Handle Bar -->
+              <rect x="14" y="14" width="26" height="4" rx="2" fill="#CBD5E1"/>
+              <!-- Card Title -->
+              <rect x="14" y="28" width="180" height="15" rx="3" fill="#0F172A"/>
+              <!-- Metadata Field 1 -->
+              <rect x="14" y="56" width="60" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="180" y="56" width="95" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 2 -->
+              <rect x="14" y="74" width="75" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="195" y="74" width="80" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 3 -->
+              <rect x="14" y="92" width="50" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="210" y="92" width="65" height="10" rx="2" fill="#475569"/>
+            </g>
+          
+            <g transform="translate(0, 270)">
+              <rect x="0" y="0" width="292" height="120" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.05))"/>
+              <!-- Drag Handle Bar -->
+              <rect x="14" y="14" width="26" height="4" rx="2" fill="#CBD5E1"/>
+              <!-- Card Title -->
+              <rect x="14" y="28" width="180" height="15" rx="3" fill="#0F172A"/>
+              <!-- Metadata Field 1 -->
+              <rect x="14" y="56" width="60" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="180" y="56" width="95" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 2 -->
+              <rect x="14" y="74" width="75" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="195" y="74" width="80" height="10" rx="2" fill="#475569"/>
+              <!-- Metadata Field 3 -->
+              <rect x="14" y="92" width="50" height="10" rx="2" fill="#94A3B8"/>
+              <rect x="210" y="92" width="65" height="10" rx="2" fill="#475569"/>
+            </g>
+          
+        </g>
+      </g>
+    
+  </g>
+  
+    <g>
+      <circle cx="75" cy="145" r="15" fill="#0F172A" stroke="#FFFFFF" stroke-width="2.5" filter="drop-shadow(0px 2px 3px rgba(0,0,0,0.25))"/>
+      <text x="75" y="145" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">2</text>
+    </g>
+  
+    <g>
+      <circle cx="425" cy="145" r="15" fill="#0F172A" stroke="#FFFFFF" stroke-width="2.5" filter="drop-shadow(0px 2px 3px rgba(0,0,0,0.25))"/>
+      <text x="425" y="145" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">3</text>
+    </g>
+  
+    <g>
+      <circle cx="375" cy="250" r="15" fill="#0F172A" stroke="#FFFFFF" stroke-width="2.5" filter="drop-shadow(0px 2px 3px rgba(0,0,0,0.25))"/>
+      <text x="375" y="250" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">4</text>
+    </g>
+  
+    <g>
+      <circle cx="1055" cy="300" r="15" fill="#0F172A" stroke="#FFFFFF" stroke-width="2.5" filter="drop-shadow(0px 2px 3px rgba(0,0,0,0.25))"/>
+      <text x="1055" y="300" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">5</text>
+    </g>
+</svg>

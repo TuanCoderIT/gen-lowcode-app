@@ -1,0 +1,60 @@
+@startuml usecase_tong_quan
+left to right direction
+scale 2
+skinparam linetype polyline
+skinparam shadowing false
+skinparam monochrome true
+
+' Font chữ tương đương Times New Roman (Serif) nhưng hỗ trợ chuẩn Unicode tiếng Việt 100%, không bị lỗi ô vuông khi xuất PNG
+skinparam defaultFontName "DejaVu Serif"
+skinparam defaultFontSize 12
+skinparam actorFontSize 12
+skinparam usecaseFontSize 12
+skinparam rectangleFontSize 13
+skinparam rectangleFontStyle bold
+
+skinparam nodesep 16
+skinparam ranksep 95
+skinparam backgroundColor #FFFFFF
+
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.1
+}
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.4
+}
+
+actor "Người quản trị\nứng dụng" as Admin
+
+rectangle "Nền tảng Low-code hướng lược đồ tích hợp AI tạo sinh" {
+  usecase "Khởi tạo và điều chỉnh\ncấu trúc ứng dụng" as UC1
+  usecase "Phân tích và tối ưu\ndữ liệu bằng AI" as UC4
+  usecase "Quản lý dữ liệu\n(CRUD, Nhập/Xuất)" as UC2
+  usecase "Trực quan hóa dữ liệu\n(Bảng, Thống kê, Kanban)" as UC3
+  usecase "Chia sẻ biểu mẫu\n(Link, QR, Mã nhúng)" as UC5
+  usecase "Quản lý phân quyền\nvà lịch sử thao tác" as UC6
+  usecase "Gửi biểu mẫu\ncông khai" as UC7
+  usecase "Kiểm tra hợp lệ\ndữ liệu" as UC8
+}
+
+actor "Dịch vụ AI\ntạo sinh" as AI
+actor "Người dùng\ncông khai" as Public
+
+Admin --> UC1
+Admin --> UC4
+Admin --> UC2
+Admin --> UC3
+Admin --> UC5
+Admin --> UC6
+
+UC1 --> AI
+UC4 --> AI
+
+UC7 .> UC8 : <<include>>
+UC7 <-- Public
+
+@enduml

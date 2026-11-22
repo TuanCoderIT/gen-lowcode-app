@@ -1,0 +1,84 @@
+@startuml usecase_phan_tich_giam_sat
+' ==============================================================================
+' HỆ THỐNG GENERATIVE LOW-CODE APPLICATION PLATFORM (GenLCDP)
+' PHÂN HỆ 3: PHÂN TÍCH, CHẤT LƯỢNG DỮ LIỆU VÀ GIÁM SÁT HỆ THỐNG
+' Phục vụ: Báo cáo Đồ án Tốt nghiệp
+' ==============================================================================
+
+left to right direction
+
+' --- CẤU HÌNH GIAO DIỆN & PHÔNG CHỮ (TIMES NEW ROMAN, CỠ CHỮ 12) ---
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam packageFontSize 13
+skinparam packageFontStyle bold
+skinparam actorFontSize 12
+skinparam usecaseFontSize 12
+skinparam arrowFontSize 11
+skinparam noteFontSize 11
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam actorBorderColor #1A365D
+skinparam actorBackgroundColor #EBF8FF
+skinparam usecaseBorderColor #2B6CB0
+skinparam usecaseBackgroundColor #F7FAFC
+skinparam packageBorderColor #4A5568
+skinparam arrowColor #2D3748
+
+' --- TÁC NHÂN ---
+actor "Người dùng nghiệp vụ\n(User / Viewer)" as User
+actor "Quản trị viên\n(Admin)" as Admin
+actor "Dịch vụ AI\n(Google Gemini)" as AIService <<Supporting System>>
+actor "Hệ thống giám sát bên ngoài\n(Webhook / APM Logger)" as MonitorSystem <<Supporting System>>
+
+' Kế thừa
+User <|-- Admin
+
+' --- PHẠM VI HỆ THỐNG ---
+rectangle "Phân hệ Phân tích, Chất lượng Dữ liệu & Giám sát Hệ thống" {
+
+    package "Kiểm soát Chất lượng & Phân tích Dữ liệu" {
+        usecase "UC3.1: Đánh giá chất lượng dữ liệu (Data Quality Center)" as UC_Quality
+        usecase "Phát hiện trường thiếu, sai kiểu & trùng lặp" as UC_ScanErrors
+        usecase "Điều hướng sửa trực tiếp bản ghi lỗi" as UC_FixRecord
+
+        usecase "UC3.2: Phân tích xu hướng dữ liệu bằng AI (Narrative Insights)" as UC_Insights
+        usecase "Tính toán số liệu tổng hợp (Aggregate Calculations)" as UC_ComputeAgg
+        usecase "Sinh câu chuyện dữ liệu & gợi ý hành động bằng AI" as UC_GenStory
+    }
+
+    package "Kiểm toán & Giám sát Vận hành" {
+        usecase "UC3.3: Tra cứu nhật ký kiểm toán (Audit Trail)" as UC_Audit
+        usecase "Lọc nhật ký theo tác nhân, hành động & thời gian" as UC_FilterAudit
+        usecase "Xem chi tiết thay đổi (Diff Payload)" as UC_AuditDetail
+
+        usecase "UC3.4: Giám sát ngoại lệ & ghi log tập trung (Error Logging)" as UC_Logger
+        usecase "UC3.5: Cấu hình & kích hoạt Webhook thông báo" as UC_Webhook
+    }
+}
+
+' --- LIÊN KẾT TÁC NHÂN ---
+User --> UC_Quality
+User --> UC_Insights
+
+Admin --> UC_Audit
+Admin --> UC_Webhook
+
+' --- QUAN HỆ INCLUDE & EXTEND ---
+UC_Quality .> UC_ScanErrors : <<include>>
+UC_Quality <.. UC_FixRecord : <<extend>>
+
+UC_Insights .> UC_ComputeAgg : <<include>>
+UC_Insights .> UC_GenStory : <<include>>
+
+UC_Audit <.. UC_FilterAudit : <<extend>>
+UC_Audit <.. UC_AuditDetail : <<extend>>
+
+UC_Webhook ..> MonitorSystem : <<gửi HTTP POST event>>
+UC_Logger ..> MonitorSystem : <<ghi structured log>>
+
+UC_GenStory ..> AIService : <<gửi aggregate để AI tóm tắt insight>>
+
+@enduml
+

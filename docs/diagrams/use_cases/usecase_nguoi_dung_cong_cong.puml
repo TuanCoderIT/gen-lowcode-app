@@ -1,0 +1,73 @@
+@startuml usecase_nguoi_dung_cong_cong
+' ==============================================================================
+' HỆ THỐNG GENERATIVE LOW-CODE APPLICATION PLATFORM (GenLCDP)
+' PHÂN HỆ 4: TƯƠNG TÁC BIỂU MẪU CÔNG KHAI VÀ NHÚNG NGOẠI VI
+' Phục vụ: Báo cáo Đồ án Tốt nghiệp
+' ==============================================================================
+
+left to right direction
+
+' --- CẤU HÌNH GIAO DIỆN & PHÔNG CHỮ (TIMES NEW ROMAN, CỠ CHỮ 12) ---
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam packageFontSize 13
+skinparam packageFontStyle bold
+skinparam actorFontSize 12
+skinparam usecaseFontSize 12
+skinparam arrowFontSize 11
+skinparam noteFontSize 11
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam actorBorderColor #1A365D
+skinparam actorBackgroundColor #EBF8FF
+skinparam usecaseBorderColor #2B6CB0
+skinparam usecaseBackgroundColor #F7FAFC
+skinparam packageBorderColor #4A5568
+skinparam arrowColor #2D3748
+
+' --- TÁC NHÂN ---
+actor "Người dùng công cộng\n(Khách vãng lai / Public User)" as PublicUser
+actor "Hệ thống bảo vệ biên\n(Rate Limiter & Anti-Bot)" as SecuritySystem <<Supporting System>>
+
+' --- PHẠM VI HỆ THỐNG ---
+rectangle "Phân hệ Tương tác Biểu mẫu Công khai (Public Form & Embed Engine)" {
+
+    usecase "UC4.1: Tiếp cận biểu mẫu thu thập dữ liệu" as UC_AccessForm
+    usecase "Truy cập qua liên kết chia sẻ (/share/[appId])" as UC_AccessLink
+    usecase "Truy cập thông qua quét mã phản hồi nhanh (QR Code)" as UC_AccessQR
+    usecase "Tương tác qua khung nhúng website (Embed iFrame)" as UC_AccessEmbed
+
+    usecase "UC4.2: Điền và gửi thông tin phản hồi (Submit Form)" as UC_Submit
+    usecase "Kiểm tra hạn sử dụng của biểu mẫu (Expiry Check)" as UC_CheckExpiry
+    usecase "Kiểm thực dữ liệu trường công khai (Runtime Zod)" as UC_ValidatePublic
+    usecase "Xác thực chống Bot tự động (Honeypot & Time Delta)" as UC_AntiBot
+    usecase "Kiểm soát tần suất gửi theo địa chỉ IP (Rate Limit)" as UC_RateLimit
+    usecase "Kiểm tra chống gửi trùng lặp thông tin" as UC_DuplicateCheck
+
+    usecase "UC4.3: Nhận phản hồi & xem màn hình cảm ơn tùy chỉnh" as UC_ThankYou
+}
+
+' --- LIÊN KẾT TÁC NHÂN ---
+PublicUser --> UC_AccessForm
+PublicUser --> UC_Submit
+PublicUser --> UC_ThankYou
+
+' --- QUAN HỆ GENERALIZATION / INCLUDE / EXTEND ---
+UC_AccessLink --|> UC_AccessForm
+UC_AccessQR --|> UC_AccessForm
+UC_AccessEmbed --|> UC_AccessForm
+
+UC_Submit .> UC_CheckExpiry : <<include>>
+UC_Submit .> UC_ValidatePublic : <<include>>
+UC_Submit .> UC_AntiBot : <<include>>
+UC_Submit .> UC_RateLimit : <<include>>
+UC_Submit <.. UC_DuplicateCheck : <<extend>>
+UC_Submit <.. UC_ThankYou : <<extend>>
+
+' --- KẾT NỐI HỆ THỐNG BẢO VỆ ---
+UC_AntiBot ..> SecuritySystem : <<thực hiện rào chắn>>
+UC_RateLimit ..> SecuritySystem : <<giới hạn request/phút>>
+
+@enduml
+

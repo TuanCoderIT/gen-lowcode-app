@@ -1,0 +1,86 @@
+@startuml usecase_thiet_ke_ai
+' ==============================================================================
+' HỆ THỐNG GENERATIVE LOW-CODE APPLICATION PLATFORM (GenLCDP)
+' PHÂN HỆ 1: THIẾT KẾ VÀ KHỞI TẠO ỨNG DỤNG BẰNG AI
+' Phục vụ: Báo cáo Đồ án Tốt nghiệp
+' ==============================================================================
+
+left to right direction
+
+' --- CẤU HÌNH GIAO DIỆN & PHÔNG CHỮ (TIMES NEW ROMAN, CỠ CHỮ 12) ---
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam packageFontSize 13
+skinparam packageFontStyle bold
+skinparam actorFontSize 12
+skinparam usecaseFontSize 12
+skinparam arrowFontSize 11
+skinparam noteFontSize 11
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam actorBorderColor #1A365D
+skinparam actorBackgroundColor #EBF8FF
+skinparam usecaseBorderColor #2B6CB0
+skinparam usecaseBackgroundColor #F7FAFC
+skinparam packageBorderColor #4A5568
+skinparam arrowColor #2D3748
+
+' --- TÁC NHÂN ---
+actor "Citizen Developer /\nQuản trị viên (Admin)" as Admin
+actor "Dịch vụ AI\n(Google Gemini)" as AIService <<Supporting System>>
+
+' --- PHẠM VI HỆ THỐNG ---
+rectangle "Phân hệ Thiết kế & Khởi tạo Ứng dụng (AI-driven Schema Engine)" {
+
+    usecase "UC1.1: Khởi tạo ứng dụng từ prompt tự nhiên" as UC_Prompt
+    usecase "Sinh AppSpec JSON chuẩn hóa" as UC_GenSpec
+    usecase "Tự động phân tích & chọn màu chủ đạo (Smart Theming)" as UC_GenTheme
+
+    usecase "UC1.2: Tinh chỉnh cấu trúc ứng dụng bằng AI (Refine App)" as UC_Refine
+    usecase "Bảo toàn định danh trường cũ (Data Preservation)" as UC_Preserve
+
+    usecase "UC1.3: Chọn & khởi tạo từ Template Gallery" as UC_Template
+    usecase "UC1.4: Sinh kịch bản demo trọn gói (AI Demo Scenario)" as UC_Scenario
+
+    usecase "UC1.5: Tư vấn tối ưu hóa giao diện (AI Form UX Advisor)" as UC_UXAdvisor
+    usecase "UC1.6: Tư vấn cải tiến cấu trúc (AI Schema Advisor)" as UC_SchemaAdvisor
+    usecase "Áp dụng đề xuất vào AppSpec" as UC_ApplyAdvice
+
+    usecase "UC1.7: Cấu hình quy trình nghiệp vụ (Workflow Builder)" as UC_Workflow
+    usecase "UC1.8: Cấu hình biểu mẫu công khai & bảo mật" as UC_PublicConfig
+    usecase "UC1.9: Quản lý Không gian làm việc (Workspace)" as UC_Workspace
+    usecase "UC1.10: Thiết lập đa ngôn ngữ & định dạng (Locale)" as UC_Locale
+}
+
+' --- QUAN HỆ TÁC NHÂN VỚI CA SỬ DỤNG ---
+Admin --> UC_Prompt
+Admin --> UC_Refine
+Admin --> UC_Template
+Admin --> UC_Scenario
+Admin --> UC_UXAdvisor
+Admin --> UC_SchemaAdvisor
+Admin --> UC_Workflow
+Admin --> UC_PublicConfig
+Admin --> UC_Workspace
+Admin --> UC_Locale
+
+' --- QUAN HỆ INCLUDE & EXTEND ---
+UC_Prompt .> UC_GenSpec : <<include>>
+UC_Prompt .> UC_GenTheme : <<include>>
+
+UC_Refine .> UC_Preserve : <<include>>
+
+UC_UXAdvisor <.. UC_ApplyAdvice : <<extend>>
+UC_SchemaAdvisor <.. UC_ApplyAdvice : <<extend>>
+UC_ApplyAdvice .> UC_Refine : <<include>>
+
+' --- KẾT NỐI VỚI DỊCH VỤ AI ---
+UC_Prompt ..> AIService : <<gọi API sinh AppSpec>>
+UC_Refine ..> AIService : <<gọi API tinh chỉnh>>
+UC_Scenario ..> AIService : <<gọi API sinh kịch bản>>
+UC_UXAdvisor ..> AIService : <<gọi API phân tích UX>>
+UC_SchemaAdvisor ..> AIService : <<gọi API phân tích Schema>>
+
+@enduml
+

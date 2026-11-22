@@ -1,0 +1,18 @@
+{
+  "name": "GenLCDP - Nền tảng Low-code Tạo sinh",
+  "short_name": "GenLCDP",
+  "description": "Nền tảng tạo ứng dụng quản trị tự động bằng ngôn ngữ tự nhiên dành cho Citizen Developers",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}
+
