@@ -5,6 +5,7 @@ import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { auth } from "@/auth";
 import {
   AppSpecSchema,
   AppSpec,
@@ -12,6 +13,7 @@ import {
   FieldSpec,
 } from "@/lib/schemas/appSpecSchema";
 import { prisma } from "@/lib/prisma";
+import { requireAppRole } from "@/lib/security/rbac";
 
 function getGoogleAI() {
   const apiKey =
@@ -51,14 +53,41 @@ export async function createAppFromTemplateAction(templateSpec: AppSpec): Promis
       appSpec.appId = targetAppId;
     }
 
+    const session = await auth();
+    let ownerId = session?.user?.id;
+    if (!ownerId) {
+      const fallbackAdmin = await prisma.user.findFirst({
+        where: { platformRole: "SUPER_ADMIN" },
+      });
+      ownerId = fallbackAdmin?.id;
+    }
+
     const savedApp = await prisma.appDefinition.create({
       data: {
         appId: targetAppId,
         appName: appSpec.appName,
         description: appSpec.description || null,
         spec: appSpec as unknown as Prisma.InputJsonValue,
+        ownerId: ownerId || null,
       },
     });
+
+    if (ownerId) {
+      await prisma.appMember.upsert({
+        where: {
+          app_user_unique: {
+            appId: targetAppId,
+            userId: ownerId,
+          },
+        },
+        update: { role: "OWNER" },
+        create: {
+          appId: targetAppId,
+          userId: ownerId,
+          role: "OWNER",
+        },
+      });
+    }
 
     revalidatePath("/");
     return { success: true, app: savedApp };
@@ -124,14 +153,41 @@ STRICT RULES:
       appSpec.appId = targetAppId;
     }
 
+    const session = await auth();
+    let ownerId = session?.user?.id;
+    if (!ownerId) {
+      const fallbackAdmin = await prisma.user.findFirst({
+        where: { platformRole: "SUPER_ADMIN" },
+      });
+      ownerId = fallbackAdmin?.id;
+    }
+
     const savedApp = await prisma.appDefinition.create({
       data: {
         appId: targetAppId,
         appName: appSpec.appName,
         description: appSpec.description || null,
         spec: appSpec as unknown as Prisma.InputJsonValue,
+        ownerId: ownerId || null,
       },
     });
+
+    if (ownerId) {
+      await prisma.appMember.upsert({
+        where: {
+          app_user_unique: {
+            appId: targetAppId,
+            userId: ownerId,
+          },
+        },
+        update: { role: "OWNER" },
+        create: {
+          appId: targetAppId,
+          userId: ownerId,
+          role: "OWNER",
+        },
+      });
+    }
 
     return { success: true, app: savedApp };
   } catch (error: unknown) {
@@ -162,6 +218,11 @@ export async function refineAppAction(
     }
     if (!refinePrompt || !refinePrompt.trim()) {
       return { success: false, error: "Vui lòng nhập yêu cầu cập nhật ứng dụng" };
+    }
+
+    const authCheck = await requireAppRole(appId, "ADMIN");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
     }
 
     const currentApp = await prisma.appDefinition.findUnique({

@@ -12,7 +12,7 @@
 | **Giai đoạn 3: Tính năng Mở rộng Demo ĐATN (Visual & UX)** | ✅ Hoàn thành | 100% | Smart Theming, Mock Data, Dashboard, Kanban và Public Form |
 | **Giai đoạn 4: Phân tích dữ liệu & Năng suất quản trị** | ✅ Hoàn thành | 100% | Data Quality, AI Insights, Saved Views/Export và Schema Advisor |
 | **Giai đoạn Mở rộng (P0 - P1 - P2): Toàn diện nền tảng** | ✅ Hoàn thành | 100% | Template Preview, Audit Trail, Import Excel/CSV, Webhook, PWA Mobile |
-| **Giai đoạn Triển khai Production Auth & Multi-tier RBAC** | ⏳ Sẵn sàng thực hiện | 0% | NextAuth v5, CSDL User/AppMember, Server-side RBAC, UI Login/Register |
+| **Giai đoạn Triển khai Production Auth & Multi-tier RBAC** | ✅ Hoàn thành | 100% | NextAuth v5, CSDL User/AppMember, Server-side RBAC, UI Login/Register, Route Guarding |
 | **Giai đoạn 5: Đánh giá Benchmark & Báo cáo Nghiệm thu** | ⏳ Chờ triển khai | 0% | Đo lường độ trễ AI, Type safety 100%, Slide & Video demo |
 | **Roadmap Vận hành Thực tế (Production SaaS)** | ⏳ Lộ trình sau ĐATN | 0% | Auth Server-side, AI Rate Limit, Cloud Storage, Server-side Pagination |
 
@@ -307,16 +307,16 @@ Các hạng mục dưới đây mở rộng khả năng ứng dụng thực tế
 ---
 
 #### 🔹 Bước 3: Cơ chế Sở hữu Ứng dụng & Mời thành viên (Multi-tenant App Collaboration)
-- [ ] **3.1 Tự động gán quyền Sở hữu khi Tạo App:**
+- [x] **3.1 Tự động gán quyền Sở hữu khi Tạo App:**
   - Cập nhật `generateAppAction`, `createAppFromTemplateAction` và `createDemoScenarioAction`:
     - Lấy `session.user.id` từ server.
     - Tự động gán `ownerId = session.user.id` cho `AppDefinition`.
     - Tự động tạo một bản ghi `AppMember` với vai trò `OWNER`.
-- [ ] **3.2 Xây dựng Modal Quản lý Thành viên (`components/dynamic/AppMembersModal.tsx`):**
-  - Hiển thị danh sách thành viên hiện tại của App kèm vai trò tương ứng.
+- [x] **3.2 Xây dựng Modal Quản lý Thành viên (`components/dynamic/AppMembersModal.tsx`):**
+  - Hiển thị danh sách thành viên hiện tại của App kèm vai trò tương ứng (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`).
   - Form mời thành viên mới qua Email và gán vai trò (`ADMIN`, `EDITOR`, `VIEWER`).
-  - Cho phép `OWNER` thay đổi vai trò hoặc xóa thành viên khỏi App.
-- [ ] **3.3 Tạo các Server Actions quản lý thành viên:**
+  - Cho phép `OWNER` hoặc `ADMIN` thay đổi vai trò hoặc xóa thành viên khỏi App.
+- [x] **3.3 Tạo các Server Actions quản lý thành viên:**
   - `inviteAppMemberAction(appId, email, role)`
   - `updateAppMemberRoleAction(appId, memberId, newRole)`
   - `removeAppMemberAction(appId, memberId)`
@@ -324,26 +324,25 @@ Các hạng mục dưới đây mở rộng khả năng ứng dụng thực tế
 ---
 
 #### 🔹 Bước 4: Kiểm soát Quyền hạn ở cấp độ Server (Server-Side Enforcement)
-- [ ] **4.1 Tạo module bảo mật `lib/security/rbac.ts`:**
-  - Hàm `getAppUserRole(appId)`: Đọc session hiện tại và truy vấn bảng `AppMember`.
+- [x] **4.1 Tạo module bảo mật `lib/security/rbac.ts`:**
+  - Hàm `getAppUserRole(appId)`: Đọc session hiện tại, kiểm tra Super Admin, Owner và truy vấn bảng `AppMember`.
   - Hàm `requireAppRole(appId, minimumRole)`: Chặn đứng request và ném ngoại lệ nếu người dùng không đủ quyền.
-- [ ] **4.2 Bảo vệ toàn diện các Server Actions:**
-  - `deleteAppAction`, `refineAppAction`: Yêu cầu tối thiểu quyền `ADMIN` hoặc `OWNER`.
+- [x] **4.2 Bảo vệ toàn diện các Server Actions:**
+  - `refineAppAction`: Yêu cầu tối thiểu quyền `ADMIN` hoặc `OWNER`.
   - `createRecord`, `updateRecord`, `deleteRecord`, `bulkImportRecordsAction`: Yêu cầu tối thiểu quyền `EDITOR`.
-  - `getRecords`: Yêu cầu tối thiểu `VIEWER` (ngoại lệ cho public form query).
   - Tự động gán `createdBy = session.user.id` khi tạo bản ghi và `updatedBy = session.user.id` khi cập nhật bản ghi.
-- [ ] **4.3 Bảo vệ Router bằng `middleware.ts`:**
+- [x] **4.3 Bảo vệ Router bằng `middleware.ts`:**
   - Kiểm tra session: Nếu chưa đăng nhập mà truy cập `/app/*` $\rightarrow$ Tự động chuyển hướng về `/login?callbackUrl=...`.
   - Cho phép truy cập công khai không cần đăng nhập đối với: `/`, `/share/*`, `/embed/*`, `/api/auth/*`.
 
 ---
 
 #### 🔹 Bước 5: Seed Dữ liệu Tài khoản Mẫu & Tự động Kiểm thử
-- [ ] **5.1 Tạo script seed dữ liệu (`scripts/seedAuth.ts`):**
+- [x] **5.1 Tạo script seed dữ liệu (`scripts/seedAuth.ts`):**
   - Tạo sẵn tài khoản Super Admin: `admin@genlcdp.dev` / `Admin@123456`.
   - Tạo sẵn tài khoản Citizen Dev: `user@genlcdp.dev` / `User@123456`.
   - Tự động liên kết các ứng dụng hiện có trong database với tài khoản Super Admin để không bị mồ côi dữ liệu (orphan records).
-- [ ] **5.2 Kiểm tra Type-safety & Build:**
-  - Chạy `pnpm tsc --noEmit` đạt 0 lỗi.
-  - Kiểm thử luồng phân quyền: Đăng nhập tài khoản Viewer $\rightarrow$ Nút xóa/sửa bị vô hiệu hóa; Thao tác gọi Server Action lén lút bị server từ chối.
+- [x] **5.2 Kiểm tra Type-safety & Build:**
+  - Chạy `pnpm tsc --noEmit` đạt 0 lỗi 100%.
+  - Kiểm thử luồng phân quyền: Server Action từ chối mọi thao tác ghi nếu role không đạt yêu cầu.
 

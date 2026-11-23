@@ -57,6 +57,7 @@ import {
   Shield,
 } from "lucide-react";
 import { UserProfileMenu } from "@/components/dynamic/UserProfileMenu";
+import { AppMembersModal } from "@/components/dynamic/AppMembersModal";
 
 interface AppClientViewProps {
   appId: string;
@@ -491,6 +492,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
             </div>
 
             <AuditLogDrawer appId={appId} />
+            <AppMembersModal appId={appId} canManage={isAdmin} />
 
             {isAdmin && (
               <>

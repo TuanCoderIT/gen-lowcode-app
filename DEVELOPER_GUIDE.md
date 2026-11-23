@@ -1,6 +1,6 @@
 # 🛠️ TÀI LIỆU KỸ THUẬT & KIẾN TRÚC DÀNH CHO DEVELOPER (DEVELOPER GUIDE)
 > **Dự án:** GenLCDP (Generative Low-Code Development Platform)  
-> **Kiến trúc cốt lõi:** Schema-Driven Metadata • Generic JSONB Persistence • Type-Safe End-to-End • Server Actions
+> **Kiến trúc cốt lõi:** Schema-Driven Metadata • Generic JSONB Persistence • Multi-tier RBAC • Type-Safe End-to-End • Server Actions
 
 ---
 
@@ -16,6 +16,7 @@
    - [6.3. AI Narrative Insights không qua Text-to-SQL](#63-ai-narrative-insights-không-qua-text-to-sql)
    - [6.4. Relation & Foreign Key giả lập trên JSONB](#64-relation--foreign-key-giả-lập-trên-jsonb)
    - [6.5. Batch Excel Import & Zod Runtime Verification](#65-batch-excel-import--zod-runtime-verification)
+   - [6.6. Hệ thống Xác thực & Phân quyền Đa tầng (Multi-tier RBAC & NextAuth v5)](#66-hệ-thống-xác-thực--phân-quyền-đa-tầng-multi-tier-rbac--nextauth-v5)
 7. [Hướng dẫn cài đặt & Quy trình mở rộng tính năng mới](#7-hướng-dẫn-cài-đặt--quy-trình-mở-rộng-tính-năng-mới)
 
 ---
@@ -56,37 +57,89 @@ GenLCDP tách biệt tuyệt đối giữa **Metadata (Cấu hình ứng dụng)
 
 ## 2. Mô hình CSDL & Lưu trữ Generic JSONB
 
-Hệ thống hoạt động trên nguyên tắc bất biến: **Chỉ duy trì đúng 2 model nghiệp vụ trong toàn bộ vòng đời ứng dụng**.
+Hệ thống thiết kế CSDL tối giản, mở rộng theo chuẩn SaaS Multi-tenant với mô hình Người dùng và Quyền hạn:
 
 ```prisma
 // prisma/schema.prisma
 
+enum PlatformRole {
+  SUPER_ADMIN
+  USER
+}
+
+enum AppRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+// 1. Quản lý Người dùng hệ thống
+model User {
+  id           String       @id @default(uuid())
+  name         String?
+  email        String       @unique
+  passwordHash String?      @map("password_hash")
+  image        String?      // URL ảnh đại diện / avatar
+  platformRole PlatformRole @default(USER) @map("platform_role")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  ownedApps    AppDefinition[] @relation("AppOwner")
+  memberships  AppMember[]
+
+  @@map("users")
+}
+
+// 2. Phân quyền thành viên theo từng App (Bảng nối n - n)
+model AppMember {
+  id        String   @id @default(uuid())
+  appId     String   @map("app_id")
+  userId    String   @map("user_id")
+  role      AppRole  @default(VIEWER)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  app       AppDefinition @relation(fields: [appId], references: [appId], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([appId, userId], name: "app_user_unique")
+  @@index([userId])
+  @@map("app_members")
+}
+
+// 3. Bảng lưu trữ bản thiết kế ứng dụng (Meta Schema)
 model AppDefinition {
   id          String   @id @default(uuid())
-  appId       String   @unique
-  appName     String
+  appId       String   @unique @map("app_id")
+  appName     String   @map("app_name")
   description String?
   spec        Json     // Chứa toàn bộ AppSpec (entities, fields, views, theme, workflow...)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  ownerId     String?  @map("owner_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
+  owner       User?           @relation("AppOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  members     AppMember[]
   records     AppDataRecord[]
 
   @@map("app_definitions")
 }
 
+// 4. Bảng lưu trữ toàn bộ dữ liệu thực tế dạng JSONB
 model AppDataRecord {
-  id         String        @id @default(uuid())
-  appId      String
-  entityName String
-  data       Json          // Chứa toàn bộ dữ liệu nghiệp vụ dạng Key-Value phẳng
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  id          String   @id @default(uuid())
+  appId       String   @map("app_id")
+  entityName  String   @map("entity_name")
+  data        Json     // Dữ liệu linh hoạt của từng bản ghi (Flat Key-Value)
+  createdBy   String?  @map("created_by")
+  updatedBy   String?  @map("updated_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
-  app        AppDefinition @relation(fields: [appId], references: [appId], onDelete: Cascade)
+  appDefinition AppDefinition @relation(fields: [appId], references: [appId], onDelete: Cascade)
 
-  @@index([appId, entityName])
-  @@index([appId, entityName, createdAt(sort: Desc)])
+  @@index([appId, entityName], name: "idx_app_entity")
+  @@index([appId, entityName, createdAt(sort: Desc)], name: "idx_app_entity_created")
   @@index([data(ops: JsonbOps)], type: Gin, name: "idx_records_data_gin")
   @@map("app_data_records")
 }
@@ -176,14 +229,17 @@ sequenceDiagram
     actor Dev as User / Citizen Dev
     participant Client as Next.js Client (AppClientView)
     participant Action as Server Actions (Next.js 15)
+    participant Auth as NextAuth v5 & RBAC
     participant AI as Vercel AI SDK (Gemini)
     participant DB as PostgreSQL (Prisma JSONB)
 
     Dev->>Client: Nhập Prompt ý tưởng
     Client->>Action: generateAppAction(prompt)
+    Action->>Auth: Lấy session.user.id
     Action->>AI: generateObject({ schema: AppSpecSchema })
     AI-->>Action: JSON AppSpec (Hợp lệ 100%)
-    Action->>DB: INSERT into app_definitions (spec)
+    Action->>DB: INSERT into app_definitions (spec, owner_id)
+    Action->>DB: INSERT into app_members (role="OWNER")
     Action-->>Client: Trả về AppDefinition
     Client->>Client: Biên dịch AppSpec thành UI (Form, Table, Kanban, Dashboard)
     
@@ -191,7 +247,7 @@ sequenceDiagram
     Client->>Action: generateMockDataAction(appId, entityName, count=5)
     Action->>AI: generateObject({ schema: z.array(RecordSchema) })
     AI-->>Action: 5 bản ghi mẫu JSON
-    Action->>DB: INSERT MANY into app_data_records (data)
+    Action->>DB: INSERT MANY into app_data_records (data, created_by)
     Action-->>Client: Nạp dữ liệu vào TanStack Table & Recharts
 ```
 
@@ -201,32 +257,37 @@ sequenceDiagram
 
 ```
 d:/DATN/gen-lowcode-app/
+├── auth.ts                          # NextAuth v5 Configuration (Credentials & JWT)
+├── middleware.ts                    # Edge Router Guarding (Chặn /app/* chưa login)
+│
 ├── actions/                         # Server Actions (Business Logic & AI Engine)
+│   ├── authActions.ts               # registerUserAction, logoutAction, getSession
+│   ├── memberActions.ts             # getAppMembers, inviteAppMember, updateRole, remove
 │   ├── aiActions.ts                 # generateApp, refineApp, generateMockData
 │   ├── runtimeActions.ts            # Generic JSONB CRUD (get, create, update, delete)
 │   ├── scenarioActions.ts           # 1-Click AI Demo Scenario Generator
 │   ├── insightActions.ts            # Phân tích dữ liệu tổng hợp (Narrative AI)
 │   ├── advisorActions.ts            # AI Schema Advisor
-│   ├── uxAdvisorActions.ts          # AI Form UX Advisor
-│   └── workflowActions.ts           # Lưu cấu hình Workflow Transition
+│   └── uxAdvisorActions.ts          # AI Form UX Advisor
 │
 ├── lib/                             # Core Utilities & Schemas
 │   ├── schemas/
 │   │   └── appSpecSchema.ts         # Contract trung tâm: Định nghĩa toàn bộ AppSpec
 │   ├── validation/
 │   │   └── buildRuntimeZod.ts       # Runtime Schema Compiler từ Metadata sang Zod
+│   ├── security/
+│   │   ├── rbac.ts                  # Server-Side Role Enforcement (requireAppRole)
+│   │   └── rateLimiter.ts           # Token Bucket Rate Limiter cho Public Form
 │   ├── analytics/
 │   │   └── checkDataQuality.ts      # Pure Data Quality Analyzer
 │   ├── workflow/
 │   │   └── validateTransition.ts    # Bộ kiểm tra trạng thái chuyển bước (State Machine)
-│   ├── security/
-│   │   └── rateLimiter.ts           # In-memory Token Bucket Rate Limiter
-│   ├── notifications/
-│   │   └── triggerWebhook.ts        # Non-blocking HTTP POST Webhook
 │   └── prisma.ts                    # Prisma Client Singleton
 │
 ├── components/dynamic/              # Dynamic UI Components Engine
 │   ├── AppClientView.tsx            # Orchestrator Client Shell chính của ứng dụng
+│   ├── UserProfileMenu.tsx          # Dropdown Profile Avatar & Đăng xuất trên Header
+│   ├── AppMembersModal.tsx          # Modal quản lý và phân quyền thành viên App
 │   ├── DynamicForm.tsx              # Form động React Hook Form + Runtime Zod
 │   ├── DynamicTable.tsx             # Bảng dữ liệu TanStack Table v8
 │   ├── DynamicKanban.tsx            # Bảng kéo-thả trạng thái @hello-pangea/dnd
@@ -234,22 +295,22 @@ d:/DATN/gen-lowcode-app/
 │   ├── DataQualityCenter.tsx        # Giao diện giám sát & soát lỗi dữ liệu
 │   ├── AiNarrativePanel.tsx         # Panel hiển thị nhận định xu hướng từ AI
 │   ├── PublicFormClient.tsx         # Form công khai độc lập cho người ngoài
-│   ├── ImportDataWizard.tsx         # Wizard đọc & kiểm duyệt file Excel trước khi nạp
-│   └── fields/                      # Các thành phần nhập liệu nâng cao
-│       ├── CurrencyInput.tsx
-│       ├── PhoneInput.tsx
-│       ├── MultiSelect.tsx
-│       ├── RatingField.tsx
-│       └── FileUploadField.tsx
+│   └── ImportDataWizard.tsx         # Wizard đọc & kiểm duyệt file Excel trước khi nạp
 │
 ├── app/                             # Next.js 15 App Router
-│   ├── page.tsx                     # Landing Page & Danh sách ứng dụng
-│   ├── app/[appId]/page.tsx         # Dynamic App Shell (SSR nạp Spec + Records)
-│   ├── share/[appId]/page.tsx       # Public Form Route (Honeypot, No-auth)
+│   ├── page.tsx                     # Landing Page, Workspace Hub & Template Gallery
+│   ├── login/page.tsx               # Trang Đăng nhập (kèm 1-Click Demo Login)
+│   ├── register/page.tsx            # Trang Đăng ký tài khoản Citizen Developer
+│   ├── app/[appId]/page.tsx         # Dynamic App Shell (SSR nạp Spec + Records + Role)
+│   ├── share/[appId]/page.tsx       # Public Form Route (Honeypot, Rate Limit, No-auth)
 │   └── embed/[appId]/page.tsx       # Route nhúng Iframe an toàn
 │
+├── scripts/                         # Maintenance & Database Scripts
+│   ├── seedAuth.ts                  # Seed tài khoản Super Admin & Citizen Dev mẫu
+│   └── migrateAuth.ts               # Migration SQL DDL trực tiếp cho Auth & RBAC
+│
 └── prisma/
-    └── schema.prisma                # Chỉ chứa 2 model cố định: AppDefinition & AppDataRecord
+    └── schema.prisma                # CSDL: User, AppMember, AppDefinition, AppDataRecord
 ```
 
 ---
@@ -258,8 +319,8 @@ d:/DATN/gen-lowcode-app/
 
 ### 6.1. Dynamic Runtime UI Engine
 Component `AppClientView.tsx` đóng vai trò là một **Virtual Operating System** thu nhỏ trên trình duyệt:
-* Nhận `AppDefinition` và `initialRecords` từ Server Component qua SSR.
-* Quản lý trạng thái tập trung (`records`, `activeTab`, `activeEntity`, `userRole`, `workspaceId`).
+* Nhận `AppDefinition`, `initialRecords`, `currentUser` và `appRole` từ Server Component qua SSR.
+* Quản lý trạng thái tập trung (`records`, `activeTab`, `activeEntity`, `currentRole`, `workspaceId`).
 * Điều phối hiển thị 3 view chính:
   * **DynamicTable:** Render các cột dựa trên `entity.fields`. Tự động format hiển thị theo locale (ví dụ: trường `currency` hiển thị `1.000.000 ₫`, `date` hiển thị `DD/MM/YYYY`).
   * **DynamicKanban:** Tự động tìm trường kiểu `Select` mang ngữ nghĩa trạng thái (hoặc cấu hình trong `AppSpec.workflow`) để chia cột và xử lý sự kiện `onDragEnd`.
@@ -298,6 +359,36 @@ Module `ImportDataWizard.tsx` giải quyết bài toán nhập dữ liệu bẩn
 5. Tách biệt kết quả thành **Bảng bản ghi hợp lệ** và **Bảng bản ghi lỗi** (kèm lý do chi tiết).
 6. Chỉ các bản ghi hợp lệ mới được gửi qua Server Action `bulkImportRecordsAction` để ghi đồng thời vào CSDL.
 
+### 6.6. Hệ thống Xác thực & Phân quyền Đa tầng (Multi-tier RBAC & NextAuth v5)
+Đây là kiến trúc bảo mật trung tâm đưa dự án đạt chuẩn **Production SaaS**:
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                        KIẾN TRÚC PHÂN QUYỀN RBAC                       │
+├────────────────────────────────┬───────────────────────────────────────┤
+│ 🛡️ NỀN TẢNG (PLATFORM)         │ 📱 ỨNG DỤNG (APP-LEVEL)               │
+│ • SUPER_ADMIN: Quản lý toàn sàn│ • OWNER: Chủ sở hữu app (toàn quyền)  │
+│ • USER: Citizen Developer      │ • ADMIN: Sửa Schema, AI Refine, CRUD  │
+│                                │ • EDITOR: Thêm/Sửa/Xóa dữ liệu        │
+│                                │ • VIEWER: Chỉ xem Bảng & Dashboard    │
+│                                │ • GUEST: Điền Public Form không login │
+└────────────────────────────────┴───────────────────────────────────────┘
+```
+
+1. **Phiên đăng nhập JWT an toàn qua HttpOnly Cookie (`auth.ts`):**
+   - Sử dụng `next-auth@5.0.0-beta.32` với Credentials Provider và mã hóa mật khẩu `bcryptjs`.
+   - Token JWT lưu trữ `id` và `platformRole` của người dùng, được bảo vệ bằng `AUTH_SECRET`.
+2. **Kiểm tra quyền hạn máy chủ (`lib/security/rbac.ts`):**
+   - Tuyệt đối không kiểm tra quyền ở Client vì dễ bị giả mạo qua DevTools.
+   - Hàm `requireAppRole(appId, minimumRole)` tính toán trọng số:
+     $$\text{OWNER (4)} > \text{ADMIN (3)} > \text{EDITOR (2)} > \text{VIEWER (1)}$$
+   - Mọi Server Action (`createRecord`, `updateRecord`, `deleteRecord`, `bulkImportRecordsAction`) bắt buộc role $\ge$ `EDITOR`.
+   - Server Action `refineAppAction` bắt buộc role $\ge$ `ADMIN`.
+   - Tự động gắn `createdBy: session.user.id` và `updatedBy: session.user.id` cho mỗi bản ghi dữ liệu.
+3. **Bảo vệ tuyến đường Router (`middleware.ts`):**
+   - Tự động chặn mọi truy cập chưa đăng nhập vào `/app/:path*` và chuyển hướng về `/login?callbackUrl=...`.
+   - Vẫn mở công khai an toàn cho `/share/:path*` (Public Form), `/embed/:path*` (Iframe), `/` và `/api/auth/*`.
+
 ---
 
 ## 7. Hướng dẫn cài đặt & Quy trình mở rộng tính năng mới
@@ -312,17 +403,24 @@ cd d:/DATN/gen-lowcode-app
 pnpm install
 
 # 3. Cấu hình biến môi trường trong file .env
-# DATABASE_URL="postgresql://user:password@localhost:5432/gen_lowcode?schema=public"
+# DATABASE_URL="postgresql://user:password@localhost:6543/postgres?pgbouncer=true"
+# AUTH_SECRET="your-32-byte-random-secret"
+# AUTH_TRUST_HOST=true
 # GEMINI_API_KEY="your-google-ai-studio-api-key"
 
 # 4. Sinh Prisma Client & Đồng bộ CSDL
 pnpm prisma generate
-pnpm prisma db push
+npx tsx scripts/migrateAuth.ts
 
-# 5. Kiểm tra tính toàn vẹn kiểu dữ liệu
+# 5. Nạp sẵn tài khoản mẫu cho Demo
+npx tsx scripts/seedAuth.ts
+# Super Admin: admin@genlcdp.dev / Admin@123456
+# Citizen Dev: user@genlcdp.dev / User@123456
+
+# 6. Kiểm tra tính toàn vẹn kiểu dữ liệu (Type-safety)
 pnpm tsc --noEmit
 
-# 6. Khởi động Development Server
+# 7. Khởi động Development Server
 pnpm dev
 ```
 
@@ -347,4 +445,3 @@ pnpm dev
 ---
 
 *Tài liệu này được duy trì làm kim chỉ nam kiến trúc cho đội ngũ kỹ sư và sinh viên nghiên cứu phát triển nền tảng GenLCDP.*
-

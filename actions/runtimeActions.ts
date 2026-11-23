@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { triggerAppWebhook } from "@/lib/notifications/triggerWebhook";
 import { checkPublicFormRateLimit } from "@/lib/security/rateLimiter";
 import { logger } from "@/lib/monitoring/logger";
+import { requireAppRole } from "@/lib/security/rbac";
 
 export type RecordItem = {
   id: string;
@@ -255,11 +256,25 @@ export async function createRecord(
   actorRole?: string
 ): Promise<{ success: boolean; id?: string; error?: string }> {
   try {
+    let currentUserId: string | undefined;
+    let effectiveRole = actorRole || "Admin";
+
+    if (entityName !== "__system_audit") {
+      const authCheck = await requireAppRole(appId, "EDITOR");
+      if (!authCheck.authorized) {
+        return { success: false, error: authCheck.error };
+      }
+      currentUserId = authCheck.userId;
+      effectiveRole = authCheck.role || effectiveRole;
+    }
+
     const newRecord = await prisma.appDataRecord.create({
       data: {
         appId,
         entityName,
         data: data as Prisma.InputJsonValue,
+        createdBy: currentUserId || null,
+        updatedBy: currentUserId || null,
       },
     });
 
@@ -275,7 +290,7 @@ export async function createRecord(
             details: JSON.stringify(data),
             summary: `Tạo bản ghi mới trong ${entityName}`,
             timestamp: new Date().toISOString(),
-            actorRole: actorRole || "Admin",
+            actorRole: effectiveRole,
           },
         },
       });
@@ -286,7 +301,7 @@ export async function createRecord(
         entityName,
         recordId: newRecord.id,
         data,
-        actorRole,
+        actorRole: effectiveRole,
       });
     }
 
@@ -308,10 +323,23 @@ export async function updateRecord(
   actorRole?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    let currentUserId: string | undefined;
+    let effectiveRole = actorRole || "Admin";
+
+    if (entityName !== "__system_audit") {
+      const authCheck = await requireAppRole(appId, "EDITOR");
+      if (!authCheck.authorized) {
+        return { success: false, error: authCheck.error };
+      }
+      currentUserId = authCheck.userId;
+      effectiveRole = authCheck.role || effectiveRole;
+    }
+
     await prisma.appDataRecord.updateMany({
       where: { id, appId, entityName },
       data: {
         data: data as Prisma.InputJsonValue,
+        updatedBy: currentUserId || null,
       },
     });
 
@@ -327,7 +355,7 @@ export async function updateRecord(
             details: JSON.stringify(data),
             summary: `Cập nhật bản ghi trong ${entityName}`,
             timestamp: new Date().toISOString(),
-            actorRole: actorRole || "Admin",
+            actorRole: effectiveRole,
           },
         },
       });
@@ -338,7 +366,7 @@ export async function updateRecord(
         entityName,
         recordId: id,
         data,
-        actorRole,
+        actorRole: effectiveRole,
       });
     }
 
@@ -359,6 +387,16 @@ export async function deleteRecord(
   actorRole?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    let effectiveRole = actorRole || "Admin";
+
+    if (entityName !== "__system_audit") {
+      const authCheck = await requireAppRole(appId, "EDITOR");
+      if (!authCheck.authorized) {
+        return { success: false, error: authCheck.error };
+      }
+      effectiveRole = authCheck.role || effectiveRole;
+    }
+
     await prisma.appDataRecord.deleteMany({
       where: { id, appId, entityName },
     });
@@ -374,7 +412,7 @@ export async function deleteRecord(
             recordId: id,
             summary: `Xóa bản ghi trong ${entityName}`,
             timestamp: new Date().toISOString(),
-            actorRole: actorRole || "Admin",
+            actorRole: effectiveRole,
           },
         },
       });
@@ -385,7 +423,7 @@ export async function deleteRecord(
         entityName,
         recordId: id,
         data: { id },
-        actorRole,
+        actorRole: effectiveRole,
       });
     }
 
@@ -406,6 +444,11 @@ export async function bulkImportRecordsAction(
   actorRole?: string
 ): Promise<{ success: boolean; count?: number; error?: string }> {
   try {
+    const authCheck = await requireAppRole(appId, "EDITOR");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
+
     if (!records.length) {
       return { success: false, error: "Không có dữ liệu hợp lệ để nhập" };
     }
@@ -415,6 +458,8 @@ export async function bulkImportRecordsAction(
         appId,
         entityName,
         data: r as Prisma.InputJsonValue,
+        createdBy: authCheck.userId || null,
+        updatedBy: authCheck.userId || null,
       })),
     });
 
@@ -428,7 +473,7 @@ export async function bulkImportRecordsAction(
           details: `Nhập thành công ${records.length} bản ghi`,
           summary: `Nhập ${records.length} bản ghi từ file vào ${entityName}`,
           timestamp: new Date().toISOString(),
-          actorRole: actorRole || "Admin",
+          actorRole: authCheck.role || actorRole || "Admin",
         },
       },
     });

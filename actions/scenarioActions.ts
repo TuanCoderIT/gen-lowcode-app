@@ -8,6 +8,7 @@ import { Prisma } from "@prisma/client";
 import { generateMockDataAction } from "@/actions/aiActions";
 import { AppSpecSchema, type AppSpec } from "@/lib/schemas/appSpecSchema";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
 
 type DemoScenarioResult = {
   success: boolean;
@@ -93,14 +94,41 @@ Yêu cầu bắt buộc:
     if (existing) targetAppId = `${targetAppId}_${Date.now().toString(36)}`;
     appSpec.appId = targetAppId;
 
+    const session = await auth();
+    let ownerId = session?.user?.id;
+    if (!ownerId) {
+      const fallbackAdmin = await prisma.user.findFirst({
+        where: { platformRole: "SUPER_ADMIN" },
+      });
+      ownerId = fallbackAdmin?.id;
+    }
+
     await prisma.appDefinition.create({
       data: {
         appId: targetAppId,
         appName: appSpec.appName,
         description: appSpec.description || null,
         spec: appSpec as unknown as Prisma.InputJsonValue,
+        ownerId: ownerId || null,
       },
     });
+
+    if (ownerId) {
+      await prisma.appMember.upsert({
+        where: {
+          app_user_unique: {
+            appId: targetAppId,
+            userId: ownerId,
+          },
+        },
+        update: { role: "OWNER" },
+        create: {
+          appId: targetAppId,
+          userId: ownerId,
+          role: "OWNER",
+        },
+      });
+    }
 
     const firstEntity = appSpec.entities[0];
     if (!firstEntity) {
