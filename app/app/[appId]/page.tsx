@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { prisma } from "@/server/db/prisma";
+import { auth } from "@/server/security/auth";
 import { AppSpec } from "@/lib/schemas/appSpecSchema";
 import { AppClientView } from "@/components/dynamic/AppClientView";
-import { RecordItem } from "@/actions/runtimeActions";
+import { RecordItem } from "@/server/actions/runtimeActions";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 
 interface PageProps {

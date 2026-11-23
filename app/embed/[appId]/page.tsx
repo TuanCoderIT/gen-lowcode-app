@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/server/db/prisma";
 import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
 import { DynamicDashboard } from "@/components/dynamic/DynamicDashboard";
 import { DynamicTable, type TableRecord } from "@/components/dynamic/DynamicTable";

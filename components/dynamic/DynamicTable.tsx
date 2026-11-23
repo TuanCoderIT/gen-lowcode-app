@@ -18,7 +18,7 @@ import {
   formatDate,
   formatNumber,
 } from "@/lib/utils/formatLocale";
-import { getRecords } from "@/actions/runtimeActions";
+import { getRecords } from "@/server/actions/runtimeActions";
 import {
   Table,
   TableBody,

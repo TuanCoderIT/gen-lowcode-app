@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { prisma } from "@/server/db/prisma";
+import { auth } from "@/server/security/auth";
 import type { AppRole } from "@prisma/client";
 
 export interface AppMemberItem {

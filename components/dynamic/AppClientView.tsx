@@ -16,11 +16,11 @@ import {
   deleteRecord,
   getRecords,
   RecordItem,
-} from "@/actions/runtimeActions";
+} from "@/server/actions/runtimeActions";
 import {
   generateMockDataAction,
   refineAppAction,
-} from "@/actions/aiActions";
+} from "@/server/actions/aiActions";
 import { DynamicForm } from "@/components/dynamic/DynamicForm";
 import { DynamicTable, TableRecord } from "@/components/dynamic/DynamicTable";
 import { DynamicDashboard } from "@/components/dynamic/DynamicDashboard";
@@ -32,7 +32,7 @@ import { SavedViewsBar } from "@/components/dynamic/SavedViewsBar";
 import { SchemaAdvisorDrawer } from "@/components/dynamic/SchemaAdvisorDrawer";
 import { WorkflowConfigModal } from "@/components/dynamic/WorkflowConfigModal";
 import { FormUxAdvisorModal } from "@/components/dynamic/FormUxAdvisorModal";
-import { WorkspaceRoleBar, UserRole } from "@/components/WorkspaceRoleBar";
+import { WorkspaceRoleBar, UserRole } from "@/components/dynamic/WorkspaceRoleBar";
 import { AuditLogDrawer } from "@/components/dynamic/AuditLogDrawer";
 import { ImportDataWizard } from "@/components/dynamic/ImportDataWizard";
 import { NotificationBell } from "@/components/dynamic/NotificationBell";

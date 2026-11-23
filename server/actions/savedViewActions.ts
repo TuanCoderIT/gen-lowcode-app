@@ -10,7 +10,7 @@ import {
   SavedViewsConfig,
   ViewMode,
 } from "@/lib/schemas/appSpecSchema";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/server/db/prisma";
 
 type SavedViewActionResult = {
   success: boolean;

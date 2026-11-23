@@ -3,7 +3,7 @@
 import React, { useEffect } from "react";
 import Link from "next/link";
 import { AlertCircle, RotateCcw, Home } from "lucide-react";
-import { captureException } from "@/lib/monitoring/logger";
+import { captureException } from "@/server/services/logger";
 import { Button } from "@/components/ui/button";
 
 export default function ErrorPage({

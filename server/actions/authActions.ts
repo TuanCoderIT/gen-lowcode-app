@@ -1,8 +1,8 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/prisma";
-import { auth, signOut } from "@/auth";
+import { prisma } from "@/server/db/prisma";
+import { auth, signOut } from "@/server/security/auth";
 import { z } from "zod";
 
 const RegisterSchema = z.object({

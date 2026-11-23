@@ -2,7 +2,7 @@
 
 import React, { useEffect } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
-import { captureException } from "@/lib/monitoring/logger";
+import { captureException } from "@/server/services/logger";
 
 export default function GlobalError({
   error,

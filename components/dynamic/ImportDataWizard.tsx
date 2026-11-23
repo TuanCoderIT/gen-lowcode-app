@@ -3,8 +3,8 @@
 import React, { useState, useTransition, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { EntitySpec } from "@/lib/schemas/appSpecSchema";
-import { buildRuntimeZodSchema } from "@/lib/buildRuntimeZod";
-import { bulkImportRecordsAction } from "@/actions/runtimeActions";
+import { buildRuntimeZodSchema } from "@/lib/validation/buildRuntimeZod";
+import { bulkImportRecordsAction } from "@/server/actions/runtimeActions";
 import {
   Dialog,
   DialogContent,

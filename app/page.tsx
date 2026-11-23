@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { prisma } from "@/server/db/prisma";
+import { auth } from "@/server/security/auth";
 import { AppSpec } from "@/lib/schemas/appSpecSchema";
 import { LandingPromptForm } from "@/components/dynamic/LandingPromptForm";
-import { TemplateGallery } from "@/components/TemplateGallery";
+import { TemplateGallery } from "@/components/shared/TemplateGallery";
 import { UserProfileMenu } from "@/components/dynamic/UserProfileMenu";
-import { createDemoScenarioFormAction } from "@/actions/scenarioActions";
+import { createDemoScenarioFormAction } from "@/server/actions/scenarioActions";
 import {
   AlertTriangle,
   ArrowRight,

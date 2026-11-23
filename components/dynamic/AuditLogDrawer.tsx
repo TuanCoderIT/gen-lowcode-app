@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import {
   AuditLogItem,
   getAuditLogsAction,
-} from "@/actions/runtimeActions";
+} from "@/server/actions/runtimeActions";
 import {
   Dialog,
   DialogContent,

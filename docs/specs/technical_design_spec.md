@@ -330,7 +330,7 @@ import { generateObject } from "ai";
 import { google } from "@ai-sdk/google";
 import { Prisma } from "@prisma/client";
 import { AppSpecSchema, AppSpec } from "@/lib/schemas/appSpecSchema";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/server/db/prisma";
 
 export async function generateAppAction(prompt: string) {
   try {
@@ -435,7 +435,7 @@ CRITICAL RULES:
 
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/server/db/prisma";
 
 export type RecordItem = {
   id: string;

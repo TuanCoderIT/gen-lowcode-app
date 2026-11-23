@@ -14,7 +14,7 @@ import {
   deleteSavedViewAction,
   saveSavedViewAction,
   setDefaultSavedViewAction,
-} from "@/actions/savedViewActions";
+} from "@/server/actions/savedViewActions";
 import {
   downloadRecordsAsCsv,
   downloadRecordsAsJson,

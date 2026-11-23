@@ -12,20 +12,30 @@
 
 - `prisma/schema.prisma` định nghĩa hai model cố định `AppDefinition` và `AppDataRecord`.
 - `lib/schemas/appSpecSchema.ts` định nghĩa `FieldSchema`, `EntitySchema`, `AppSpecSchema`, `SavedViewsConfigSchema`, `NarrativeInsightSchema`, `SchemaAdviceSchema`, `WorkflowSchema`, `LocaleSchema`, `FormUxAdviceSchema` và các type dùng chung.
+### Hợp đồng dữ liệu, types và persistence
+
+- `prisma/schema.prisma` định nghĩa hai model cố định `AppDefinition` và `AppDataRecord` cùng các model hỗ trợ xác thực.
+- `lib/schemas/appSpecSchema.ts` định nghĩa `FieldSchema`, `EntitySchema`, `AppSpecSchema`, `SavedViewsConfigSchema`, `NarrativeInsightSchema`, `SchemaAdviceSchema`, `WorkflowSchema`, `LocaleSchema`, `FormUxAdviceSchema` và các runtime Zod schema.
+- `types/` chứa các TypeScript type tập trung: `types/appSpec.ts`, `types/auth.ts` và export qua `types/index.ts`.
 - `lib/validation/buildRuntimeZod.ts` dựng runtime validation schema từ metadata field mới và cũ.
-- `lib/buildRuntimeZod.ts` re-export đường dẫn runtime cũ để giữ tương thích import.
-- `lib/prisma.ts` cung cấp Prisma singleton.
+- `server/db/prisma.ts` cung cấp Prisma singleton.
 
-### Server Actions
+### Server Modules (server/)
 
-- `actions/aiActions.ts` chứa `generateAppAction`, `refineAppAction` và `generateMockDataAction`.
-- `actions/runtimeActions.ts` chứa `getRecords`, `createRecord`, `updateRecord` và `deleteRecord` cho dữ liệu JSONB.
-- `actions/insightActions.ts` tạo narrative insight từ aggregate đã tính sẵn.
-- `actions/savedViewActions.ts` lưu cấu hình `savedViews` trong `AppDefinition.spec`.
-- `actions/advisorActions.ts` tạo đề xuất cải tiến AppSpec qua Zod.
-- `actions/workflowActions.ts` lưu workflow vào AppDefinition.spec.
-- `actions/scenarioActions.ts` tạo AppSpec và dữ liệu cho demo một lần bấm.
-- `actions/uxAdvisorActions.ts` tạo đề xuất UX biểu mẫu bằng Zod.
+- `server/actions/aiActions.ts` chứa `generateAppAction`, `refineAppAction` và `generateMockDataAction`.
+- `server/actions/runtimeActions.ts` chứa `getRecords`, `createRecord`, `updateRecord`, `deleteRecord` và `submitPublicRecordAction` cho dữ liệu JSONB.
+- `server/actions/authActions.ts` xử lý đăng ký tài khoản và phân quyền.
+- `server/actions/memberActions.ts` quản lý thành viên và vai trò ứng dụng.
+- `server/actions/insightActions.ts` tạo narrative insight từ aggregate đã tính sẵn.
+- `server/actions/savedViewActions.ts` lưu cấu hình `savedViews` trong `AppDefinition.spec`.
+- `server/actions/advisorActions.ts` tạo đề xuất cải tiến AppSpec qua Zod.
+- `server/actions/workflowActions.ts` lưu workflow vào `AppDefinition.spec`.
+- `server/actions/scenarioActions.ts` tạo AppSpec và dữ liệu cho demo một lần bấm.
+- `server/actions/uxAdvisorActions.ts` tạo đề xuất UX biểu mẫu bằng Zod.
+- `server/security/rbac.ts` kiểm tra vai trò người dùng (OWNER, ADMIN, EDITOR, VIEWER).
+- `server/security/rateLimiter.ts` bảo vệ ứng dụng và API khỏi spam/bot.
+- `server/services/logger.ts` ghi nhận audit log và sự kiện hệ thống.
+- `server/services/triggerWebhook.ts` kích hoạt webhook sự kiện dữ liệu.
 
 ### Dynamic Components
 
@@ -35,16 +45,20 @@
 - `components/dynamic/DynamicDashboard.tsx` tính KPI và render biểu đồ từ metadata cùng records đã tải.
 - `components/dynamic/DynamicKanban.tsx` render các lane trạng thái và cập nhật record qua callback kéo-thả.
 - `components/dynamic/LandingPromptForm.tsx` nhận prompt khởi tạo ứng dụng.
-- `components/dynamic/PublicFormClient.tsx` render form công khai và trạng thái gửi dữ liệu.
+- `components/dynamic/PublicFormGuard.tsx` render form công khai với cơ chế chống bot, hết hạn và duplicate.
 - `components/dynamic/PublicShareButton.tsx` tạo link, QR code và mở public form.
+- `components/dynamic/WorkspaceRoleBar.tsx` thanh chuyển đổi và xem trước quyền người dùng.
 - `components/dynamic/DataQualityCenter.tsx` hiển thị điểm chất lượng và cảnh báo dữ liệu.
 - `components/dynamic/AiNarrativePanel.tsx` hiển thị nhận xét xu hướng do người dùng chủ động yêu cầu.
 - `components/dynamic/SavedViewsBar.tsx` quản lý view đã lưu và export CSV/JSON.
 - `components/dynamic/SchemaAdvisorDrawer.tsx` hiển thị và áp dụng đề xuất schema.
 - `components/dynamic/WorkflowConfigModal.tsx` cấu hình transition workflow.
 - `components/dynamic/FormUxAdvisorModal.tsx` phân tích và áp dụng tối ưu UX form.
+- `components/dynamic/AppMembersModal.tsx` quản lý phân quyền thành viên trong App.
+- `components/dynamic/AuditLogDrawer.tsx` xem lịch sử thao tác dữ liệu.
+- `components/dynamic/ImportDataWizard.tsx` wizard import dữ liệu Excel/CSV với Zod validation.
 - `components/dynamic/fields/` chứa các field nâng cao, conditional form và relation select.
-- `components/TemplateGallery.tsx` hiển thị 7 mẫu ứng dụng tiếng Việt và tạo dữ liệu thử.
+- `components/shared/TemplateGallery.tsx` hiển thị 7 mẫu ứng dụng tiếng Việt và tạo dữ liệu thử.
 - `lib/templates/appTemplates.ts` chứa các AppSpec template chuẩn.
 - `lib/analytics/checkDataQuality.ts` chứa pure analyzer cho dữ liệu JSONB.
 - `lib/utils/exportRecords.ts` chứa helper export CSV/JSON phía client.

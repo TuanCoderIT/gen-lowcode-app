@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AuditLogItem,
   getAuditLogsAction,
-} from "@/actions/runtimeActions";
+} from "@/server/actions/runtimeActions";
 import {
   Popover,
   PopoverContent,

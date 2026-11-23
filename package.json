@@ -10,9 +10,6 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.121",
-    "@autoform/react": "^5.0.0",
-    "@autoform/shadcn": "^1.0.1",
-    "@autoform/zod": "^6.0.0",
     "@hello-pangea/dnd": "^18.0.1",
     "@hookform/resolvers": "^7.0.6",
     "@prisma/client": "6.19.3",

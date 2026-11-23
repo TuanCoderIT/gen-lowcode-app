@@ -5,15 +5,15 @@ import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { auth } from "@/server/security/auth";
 import {
   AppSpecSchema,
   AppSpec,
   EntitySpec,
   FieldSpec,
 } from "@/lib/schemas/appSpecSchema";
-import { prisma } from "@/lib/prisma";
-import { requireAppRole } from "@/lib/security/rbac";
+import { prisma } from "@/server/db/prisma";
+import { requireAppRole } from "@/server/security/rbac";
 
 function getGoogleAI() {
   const apiKey =

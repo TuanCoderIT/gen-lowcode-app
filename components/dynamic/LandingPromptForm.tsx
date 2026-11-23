@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { generateAppAction } from "@/actions/aiActions";
+import { generateAppAction } from "@/server/actions/aiActions";
 import { Button } from "@/components/ui/button";
 import { Sparkles, Loader2, ArrowRight, Lightbulb } from "lucide-react";
 

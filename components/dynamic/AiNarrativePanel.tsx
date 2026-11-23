@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { AlertCircle, CheckCircle2, Lightbulb, Loader2, Sparkles, TrendingUp } from "lucide-react";
-import { generateNarrativeInsightAction, InsightAggregates } from "@/actions/insightActions";
+import { generateNarrativeInsightAction, InsightAggregates } from "@/server/actions/insightActions";
 import { Button } from "@/components/ui/button";
 import type { NarrativeInsight } from "@/lib/schemas/appSpecSchema";
 

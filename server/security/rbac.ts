@@ -1,5 +1,5 @@
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { auth } from "@/server/security/auth";
+import { prisma } from "@/server/db/prisma";
 import type { AppRole } from "@prisma/client";
 
 const ROLE_HIERARCHY: Record<AppRole, number> = {

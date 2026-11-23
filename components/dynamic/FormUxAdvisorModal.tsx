@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { Check, LayoutList, Lightbulb, Loader2, Sparkles } from "lucide-react";
-import { generateFormUxAdviceAction } from "@/actions/uxAdvisorActions";
+import { generateFormUxAdviceAction } from "@/server/actions/uxAdvisorActions";
 import type { AppSpec, FormUxAdvice } from "@/lib/schemas/appSpecSchema";
 import { Button } from "@/components/ui/button";
 import {

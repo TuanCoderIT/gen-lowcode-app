@@ -7,7 +7,7 @@ import {
   WorkflowSchema,
   type Workflow,
 } from "@/lib/schemas/appSpecSchema";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/server/db/prisma";
 
 export async function saveWorkflowAction(
   appId: string,

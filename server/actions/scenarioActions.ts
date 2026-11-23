@@ -5,10 +5,10 @@ import { redirect } from "next/navigation";
 import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { Prisma } from "@prisma/client";
-import { generateMockDataAction } from "@/actions/aiActions";
+import { generateMockDataAction } from "@/server/actions/aiActions";
 import { AppSpecSchema, type AppSpec } from "@/lib/schemas/appSpecSchema";
-import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { prisma } from "@/server/db/prisma";
+import { auth } from "@/server/security/auth";
 
 type DemoScenarioResult = {
   success: boolean;

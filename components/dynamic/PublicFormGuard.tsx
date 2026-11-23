@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Send, ShieldCheck } from "lucide-react";
-import { submitPublicRecordAction } from "@/actions/runtimeActions";
+import { submitPublicRecordAction } from "@/server/actions/runtimeActions";
 import { DynamicForm } from "@/components/dynamic/DynamicForm";
 import { FieldSpec } from "@/lib/schemas/appSpecSchema";
 

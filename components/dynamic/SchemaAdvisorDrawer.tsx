@@ -8,7 +8,7 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
-import { generateSchemaAdviceAction } from "@/actions/advisorActions";
+import { generateSchemaAdviceAction } from "@/server/actions/advisorActions";
 import { AppSpec, SchemaAdviceItem } from "@/lib/schemas/appSpecSchema";
 import { Button } from "@/components/ui/button";
 import {

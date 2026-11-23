@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/server/db/prisma";
 
 export type WebhookPayload = {
   event: "RECORD_CREATED" | "RECORD_UPDATED" | "RECORD_DELETED" | "STATUS_CHANGED";

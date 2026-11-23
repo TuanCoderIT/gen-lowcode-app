@@ -17,7 +17,7 @@ import {
 import {
   createAppFromTemplateAction,
   generateMockDataAction,
-} from "@/actions/aiActions";
+} from "@/server/actions/aiActions";
 import type { AppSpec, FieldSpec } from "@/lib/schemas/appSpecSchema";
 import { APP_TEMPLATES, type AppTemplate } from "@/lib/templates/appTemplates";
 import { Button } from "@/components/ui/button";

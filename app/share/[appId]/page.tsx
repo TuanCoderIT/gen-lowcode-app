@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/server/db/prisma";
 import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
 import { PublicFormGuard } from "@/components/dynamic/PublicFormGuard";
 

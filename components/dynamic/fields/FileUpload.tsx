@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { Loader2, FileCheck2, ExternalLink, X, AlertCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { uploadFileAction } from "@/actions/runtimeActions";
+import { uploadFileAction } from "@/server/actions/runtimeActions";
 
 interface FileUploadProps {
   value: unknown;

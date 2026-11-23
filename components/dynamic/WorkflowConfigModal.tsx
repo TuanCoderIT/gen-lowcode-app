@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState, useTransition } from "react";
 import { Check, Plus, Workflow as WorkflowIcon, X } from "lucide-react";
-import { saveWorkflowAction } from "@/actions/workflowActions";
+import { saveWorkflowAction } from "@/server/actions/workflowActions";
 import type {
   FieldSpec,
   Workflow,

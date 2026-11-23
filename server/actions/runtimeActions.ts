@@ -5,11 +5,11 @@ import { headers } from "next/headers";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
-import { triggerAppWebhook } from "@/lib/notifications/triggerWebhook";
-import { checkPublicFormRateLimit } from "@/lib/security/rateLimiter";
-import { logger } from "@/lib/monitoring/logger";
-import { requireAppRole } from "@/lib/security/rbac";
+import { prisma } from "@/server/db/prisma";
+import { triggerAppWebhook } from "@/server/services/triggerWebhook";
+import { checkPublicFormRateLimit } from "@/server/security/rateLimiter";
+import { logger } from "@/server/services/logger";
+import { requireAppRole } from "@/server/security/rbac";
 
 export type RecordItem = {
   id: string;

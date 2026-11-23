@@ -7,7 +7,6 @@ import {
   ShieldAlert,
   Crown,
   UserCheck,
-  UserX,
   Mail,
   Plus,
   Loader2,
@@ -31,7 +30,7 @@ import {
   updateAppMemberRoleAction,
   removeAppMemberAction,
   type AppMemberItem,
-} from "@/actions/memberActions";
+} from "@/server/actions/memberActions";
 import type { AppRole } from "@prisma/client";
 
 interface AppMembersModalProps {

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { getRecords } from "@/actions/runtimeActions";
+import { getRecords } from "@/server/actions/runtimeActions";
 import {
   Select,
   SelectContent,
