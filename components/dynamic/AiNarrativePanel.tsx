@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { NarrativeInsight } from "@/lib/schemas/appSpecSchema";
 
 interface AiNarrativePanelProps {
+  appId: string;
   appName: string;
   aggregates: InsightAggregates;
 }
@@ -38,6 +39,7 @@ const insightSections: Array<{
 ];
 
 export const AiNarrativePanel: React.FC<AiNarrativePanelProps> = ({
+  appId,
   appName,
   aggregates,
 }) => {
@@ -50,7 +52,7 @@ export const AiNarrativePanel: React.FC<AiNarrativePanelProps> = ({
     setIsPending(true);
 
     try {
-      const result = await generateNarrativeInsightAction(appName, aggregates);
+      const result = await generateNarrativeInsightAction(appId, appName, aggregates);
       if (result.success && result.insight) {
         setInsight(result.insight);
       } else {

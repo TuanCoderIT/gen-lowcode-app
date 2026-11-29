@@ -952,6 +952,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                   locale={appSpec.locale}
                 />
                 <AiNarrativePanel
+                  appId={appId}
                   appName={appSpec.appName}
                   aggregates={narrativeAggregates}
                 />

@@ -341,6 +341,7 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
                   name={field.fieldName}
                   render={({ field: fileField }) => (
                     <FileUpload
+                      appId={appId}
                       id={field.fieldName}
                       value={fileField.value}
                       onChange={fileField.onChange}

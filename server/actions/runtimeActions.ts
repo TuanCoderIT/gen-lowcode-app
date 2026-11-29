@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { Prisma } from "@prisma/client";
@@ -10,8 +9,21 @@ import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
 import { getReferencingFields } from "@/lib/relations/relationUtils";
 import { triggerAppWebhook } from "@/server/services/triggerWebhook";
 import { checkPublicFormRateLimit } from "@/server/security/rateLimiter";
+import { getClientIp } from "@/server/security/clientIp";
 import { logger } from "@/server/services/logger";
 import { requireAppRole } from "@/server/security/rbac";
+import {
+  getPublicFields,
+  isPublicFormEnabled,
+  isPublicFormExpired,
+  validatePublicSubmission,
+} from "@/lib/public-form/publicForm";
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  MAX_UPLOAD_BYTES,
+  allowsPublicFileUpload,
+  resolveUploadType,
+} from "@/lib/uploads/allowedFiles";
 
 export type RecordItem = {
   id: string;
@@ -50,6 +62,31 @@ export type GetRecordsResult = {
   error?: string;
 };
 
+// Thực thể bắt đầu bằng "__" (nhật ký, lịch sử spec) chỉ được ghi từ mã phía máy chủ.
+const isSystemEntity = (entityName: string) => entityName.startsWith("__");
+
+// Giới hạn bảo vệ bộ nhớ máy chủ khi một entity có quá nhiều bản ghi.
+const MAX_RECORDS_PER_QUERY = 5000;
+const MAX_PUBLIC_LOOKUP_RECORDS = 1000;
+const MAX_PAGE_SIZE = 200;
+const SYSTEM_ENTITY_ERROR = "Không được thao tác trực tiếp trên dữ liệu hệ thống.";
+
+/**
+ * Người không phải thành viên chỉ được đọc id và cột hiển thị của thực thể đích,
+ * khi biểu mẫu công khai đang mở và có trường liên kết công khai trỏ tới nó.
+ */
+async function getPublicLookupField(appId: string, entityName: string) {
+  const app = await prisma.appDefinition.findUnique({ where: { appId }, select: { spec: true } });
+  const parsed = AppSpecSchema.safeParse(app?.spec);
+  if (!parsed.success || !isPublicFormEnabled(parsed.data) || isPublicFormExpired(parsed.data)) {
+    return null;
+  }
+  const relation = parsed.data.entities
+    .flatMap(getPublicFields)
+    .find((field) => field.relation?.targetEntity === entityName)?.relation;
+  return relation?.displayField ?? null;
+}
+
 /**
  * Lấy danh sách bản ghi theo entity.
  * Hỗ trợ Server-side Pagination và Indexing khi truyền `page` và `pageSize`.
@@ -61,9 +98,36 @@ export async function getRecords(
   options?: GetRecordsOptions
 ): Promise<GetRecordsResult> {
   try {
+    if (isSystemEntity(entityName)) {
+      return { success: false, error: SYSTEM_ENTITY_ERROR };
+    }
+
+    const authCheck = await requireAppRole(appId, "VIEWER");
+    if (!authCheck.authorized) {
+      const displayField = await getPublicLookupField(appId, entityName);
+      if (!displayField) return { success: false, error: authCheck.error };
+
+      const rows = await prisma.appDataRecord.findMany({
+        where: { appId, entityName },
+        orderBy: { createdAt: "desc" },
+        take: MAX_PUBLIC_LOOKUP_RECORDS,
+      });
+      return {
+        success: true,
+        data: rows.map((r) => ({
+          id: r.id,
+          appId: r.appId,
+          entityName: r.entityName,
+          data: { [displayField]: (r.data as Record<string, unknown>)?.[displayField] },
+          createdAt: r.createdAt,
+          updatedAt: r.updatedAt,
+        })),
+      };
+    }
+
     const isPaginated = typeof options?.pageSize === "number" && options.pageSize > 0;
     const page = Math.max(1, options?.page || 1);
-    const pageSize = options?.pageSize || 20;
+    const pageSize = Math.min(options?.pageSize || 20, MAX_PAGE_SIZE);
 
     let totalCount: number | undefined;
     let records;
@@ -83,7 +147,15 @@ export async function getRecords(
       records = await prisma.appDataRecord.findMany({
         where: { appId, entityName },
         orderBy: { createdAt: options?.sortOrder || "desc" },
+        take: MAX_RECORDS_PER_QUERY,
       });
+      if (records.length === MAX_RECORDS_PER_QUERY) {
+        logger.warn("getRecords chạm giới hạn số bản ghi, dữ liệu cũ hơn không được tải", {
+          appId,
+          entityName,
+          limit: MAX_RECORDS_PER_QUERY,
+        });
+      }
     }
 
     const parsed: RecordItem[] = records.map((r) => ({
@@ -122,30 +194,28 @@ export interface UploadFileResult {
   error?: string;
 }
 
-const FORBIDDEN_EXTENSIONS = new Set([
-  ".exe",
-  ".bat",
-  ".cmd",
-  ".sh",
-  ".php",
-  ".phtml",
-  ".js",
-  ".mjs",
-  ".cjs",
-  ".py",
-  ".rb",
-  ".dll",
-  ".com",
-  ".vbs",
-]);
+/**
+ * Thành viên EDITOR trở lên được tải tệp. Người chưa đăng nhập chỉ được tải khi
+ * biểu mẫu công khai của app đang mở và có trường tệp công khai.
+ */
+async function authorizeUpload(appId: string): Promise<{ allowed: boolean; isPublic: boolean; error?: string }> {
+  const authCheck = await requireAppRole(appId, "EDITOR");
+  if (authCheck.authorized) return { allowed: true, isPublic: false };
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+  const app = await prisma.appDefinition.findUnique({ where: { appId }, select: { spec: true } });
+  const parsed = AppSpecSchema.safeParse(app?.spec);
+  if (parsed.success && allowsPublicFileUpload(parsed.data)) {
+    return { allowed: true, isPublic: true };
+  }
+  return { allowed: false, isPublic: false, error: authCheck.error || "Bạn không có quyền tải tệp lên ứng dụng này." };
+}
 
 /**
  * Server Action xử lý upload tệp an toàn:
- * - Kiểm tra kích thước tệp (tối đa 10MB)
- * - Kiểm tra định dạng tệp và chặn các tệp thực thi độc hại
- * - Upload lên Cloud Storage (nếu có cấu hình) hoặc lưu trữ an toàn trong public/uploads
+ * - Yêu cầu `appId` trong formData và kiểm tra quyền (EDITOR hoặc biểu mẫu công khai có trường tệp)
+ * - Giới hạn tần suất theo IP
+ * - Chỉ nhận định dạng trong danh sách cho phép, Content-Type do máy chủ quyết định
+ * - Upload lên Cloud Storage (nếu có cấu hình) hoặc lưu trữ trong public/uploads
  * - Trả về permanent public URL và metadata
  */
 export async function uploadFileAction(formData: FormData): Promise<UploadFileResult> {
@@ -155,8 +225,34 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
       return { success: false, error: "Không tìm thấy tệp để tải lên." };
     }
 
+    // 0. Xác định ứng dụng và kiểm tra quyền
+    const appIdValue = formData.get("appId");
+    const appId = typeof appIdValue === "string" ? appIdValue.trim() : "";
+    if (!appId) {
+      return { success: false, error: "Thiếu thông tin ứng dụng để tải tệp lên." };
+    }
+
+    const access = await authorizeUpload(appId);
+    if (!access.allowed) {
+      return { success: false, error: access.error };
+    }
+
+    // Người dùng công khai: 5 tệp/phút; thành viên: 30 tệp/phút
+    const clientIp = await getClientIp();
+    const rateLimit = checkPublicFormRateLimit(
+      `upload_${clientIp}_${appId}`,
+      access.isPublic ? 5 : 30
+    );
+    if (!rateLimit.allowed) {
+      logger.warn("Vượt quá giới hạn tần suất tải tệp", { appId, clientIp });
+      return {
+        success: false,
+        error: `Bạn tải tệp quá nhanh. Vui lòng chờ ${rateLimit.retryAfterSeconds} giây rồi thử lại.`,
+      };
+    }
+
     // 1. Kiểm tra dung lượng
-    if (file.size > MAX_FILE_SIZE_BYTES) {
+    if (file.size > MAX_UPLOAD_BYTES) {
       return {
         success: false,
         error: "Dung lượng tệp vượt quá giới hạn cho phép (tối đa 10MB).",
@@ -167,19 +263,21 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
       return { success: false, error: "Tệp rỗng, vui lòng chọn tệp hợp lệ." };
     }
 
-    // 2. Kiểm tra phần mở rộng tệp an toàn
+    // 2. Chỉ nhận định dạng trong danh sách cho phép
     const originalName = file.name || "upload.bin";
-    const ext = path.extname(originalName).toLowerCase();
-    if (FORBIDDEN_EXTENSIONS.has(ext)) {
-      logger.warn("Cảnh báo: Người dùng cố tình tải lên tệp thực thi bị cấm", {
+    const uploadType = resolveUploadType(originalName);
+    if (!uploadType) {
+      logger.warn("Từ chối tệp có định dạng không được phép", {
+        appId,
         fileName: originalName,
         fileType: file.type,
       });
       return {
         success: false,
-        error: `Định dạng tệp "${ext}" không được phép tải lên vì lý do an toàn.`,
+        error: `Định dạng tệp không được hỗ trợ. Chỉ chấp nhận: ${ALLOWED_UPLOAD_EXTENSIONS.join(", ")}.`,
       };
     }
+    const { ext, contentType } = uploadType;
 
     // 3. Chuẩn bị buffer nhị phân
     const bytes = await file.arrayBuffer();
@@ -199,7 +297,7 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
           method: "POST",
           headers: {
             Authorization: `Bearer ${supabaseServiceKey}`,
-            "Content-Type": file.type || "application/octet-stream",
+            "Content-Type": contentType,
           },
           body: buffer,
         });
@@ -212,7 +310,7 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
             url: publicUrl,
             name: originalName,
             size: file.size,
-            type: file.type,
+            type: contentType,
           };
         }
       } catch (cloudErr) {
@@ -241,7 +339,7 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
       url: publicUrl,
       name: originalName,
       size: file.size,
-      type: file.type,
+      type: contentType,
     };
   } catch (error: unknown) {
     logger.error("uploadFileAction error", error);
@@ -347,6 +445,10 @@ export async function createRecord(
   actorRole?: string
 ): Promise<{ success: boolean; id?: string; error?: string }> {
   try {
+    if (isSystemEntity(entityName)) {
+      return { success: false, error: SYSTEM_ENTITY_ERROR };
+    }
+
     let currentUserId: string | undefined;
     let effectiveRole = actorRole || "Admin";
 
@@ -423,6 +525,10 @@ export async function updateRecord(
   actorRole?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    if (isSystemEntity(entityName)) {
+      return { success: false, error: SYSTEM_ENTITY_ERROR };
+    }
+
     let currentUserId: string | undefined;
     let effectiveRole = actorRole || "Admin";
 
@@ -496,6 +602,10 @@ export async function deleteRecord(
   actorRole?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    if (isSystemEntity(entityName)) {
+      return { success: false, error: SYSTEM_ENTITY_ERROR };
+    }
+
     let effectiveRole = actorRole || "Admin";
 
     if (entityName !== "__system_audit") {
@@ -562,6 +672,10 @@ export async function bulkImportRecordsAction(
   actorRole?: string
 ): Promise<{ success: boolean; count?: number; error?: string }> {
   try {
+    if (isSystemEntity(entityName)) {
+      return { success: false, error: SYSTEM_ENTITY_ERROR };
+    }
+
     const authCheck = await requireAppRole(appId, "EDITOR");
     if (!authCheck.authorized) {
       return { success: false, error: authCheck.error };
@@ -610,6 +724,11 @@ export async function getAuditLogsAction(
   appId: string
 ): Promise<{ success: boolean; data?: AuditLogItem[]; error?: string }> {
   try {
+    const authCheck = await requireAppRole(appId, "VIEWER");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
+
     const logs = await prisma.appDataRecord.findMany({
       where: {
         appId,
@@ -651,8 +770,9 @@ export interface SubmitPublicRecordOptions {
  * - Kiểm tra Honeypot chống bot tự động
  * - Kiểm tra thời gian thao tác tối thiểu (> 800ms)
  * - Rate limiting theo IP người dùng (tối đa 5 lượt/phút)
- * - Kiểm tra hết hạn và chống trùng lặp trực tiếp trên CSDL
- * - Lọc bỏ các field không được phép công khai (isPublic === false)
+ * - Kiểm tra trạng thái bật, thời hạn và thực thể nhận dữ liệu
+ * - Chỉ nhận field công khai và kiểm tra bằng Zod phía máy chủ
+ * - Chống trùng lặp trực tiếp trên CSDL
  * - Ghi nhận Audit Log và kích hoạt Webhook
  */
 export async function submitPublicRecordAction(
@@ -691,16 +811,7 @@ export async function submitPublicRecordAction(
     }
 
     // 3. Giới hạn tần suất gửi theo IP (5 lần / 1 phút)
-    let clientIp = "127.0.0.1";
-    try {
-      const headerList = await headers();
-      clientIp =
-        headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-        headerList.get("x-real-ip") ||
-        "127.0.0.1";
-    } catch {
-      // Fallback khi không đọc được header
-    }
+    const clientIp = await getClientIp();
 
     const rateLimit = checkPublicFormRateLimit(`public_form_${clientIp}_${appId}`);
     if (!rateLimit.allowed) {
@@ -725,73 +836,36 @@ export async function submitPublicRecordAction(
       return { success: false, error: "Ứng dụng không tồn tại hoặc đã bị xóa." };
     }
 
-    const spec = appDef.spec as {
-      publicForm?: {
-        expiresAt?: string;
-        preventDuplicateField?: string;
-      };
-      entities?: Array<{
-        entityName: string;
-        fields?: Array<{ fieldName: string; isPublic?: boolean }>;
-      }>;
-    };
-
-    // Kiểm tra hết hạn trên máy chủ
-    if (spec.publicForm?.expiresAt) {
-      const expiry = new Date(spec.publicForm.expiresAt);
-      if (!Number.isNaN(expiry.getTime()) && expiry.getTime() <= Date.now()) {
-        return {
-          success: false,
-          error: "Biểu mẫu đã hết hạn nhận phản hồi.",
-        };
-      }
+    const parsedSpec = AppSpecSchema.safeParse(appDef.spec);
+    if (!parsedSpec.success) {
+      return { success: false, error: "Cấu hình ứng dụng không hợp lệ." };
     }
+    const spec = parsedSpec.data;
+
+    const checked = validatePublicSubmission(spec, entityName, data);
+    if (!checked.success) {
+      return { success: false, error: checked.error };
+    }
+    const sanitizedData = checked.data;
 
     // Kiểm tra chống trùng lặp trực tiếp trên CSDL
     const duplicateField = spec.publicForm?.preventDuplicateField;
-    if (
-      duplicateField &&
-      data[duplicateField] !== undefined &&
-      data[duplicateField] !== null &&
-      data[duplicateField] !== ""
-    ) {
-      const candidateVal = String(data[duplicateField]);
+    const candidate = duplicateField ? sanitizedData[duplicateField] : undefined;
+    if (duplicateField && candidate !== undefined && candidate !== null && candidate !== "") {
       const existingRecords = await prisma.appDataRecord.findMany({
         where: { appId, entityName },
         select: { data: true },
       });
-
       const isDuplicate = existingRecords.some((rec) => {
         const itemData = (rec.data as Record<string, unknown>) || {};
-        return String(itemData[duplicateField] ?? "") === candidateVal;
+        return String(itemData[duplicateField] ?? "") === String(candidate);
       });
-
       if (isDuplicate) {
         return {
           success: false,
           error: `Giá trị trường này (${duplicateField}) đã tồn tại trong hệ thống. Vui lòng kiểm tra lại.`,
         };
       }
-    }
-
-    // Lọc chỉ giữ các field được phép public
-    const entityDef = spec.entities?.find((e) => e.entityName === entityName);
-    const sanitizedData: Record<string, unknown> = {};
-
-    if (entityDef && Array.isArray(entityDef.fields)) {
-      const allowedFields = new Set(
-        entityDef.fields
-          .filter((f) => f.isPublic !== false)
-          .map((f) => f.fieldName)
-      );
-
-      for (const [key, val] of Object.entries(data)) {
-        if (allowedFields.has(key)) {
-          sanitizedData[key] = val;
-        }
-      }
-    } else {
-      Object.assign(sanitizedData, data);
     }
 
     // 5. Lưu bản ghi

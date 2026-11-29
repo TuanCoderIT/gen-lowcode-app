@@ -8,22 +8,28 @@
 
 ## Repo Map
 
-### Hợp đồng dữ liệu và persistence
-
-- `prisma/schema.prisma` định nghĩa hai model cố định `AppDefinition` và `AppDataRecord`.
-- `lib/schemas/appSpecSchema.ts` định nghĩa `FieldSchema`, `EntitySchema`, `AppSpecSchema`, `SavedViewsConfigSchema`, `NarrativeInsightSchema`, `SchemaAdviceSchema`, `WorkflowSchema`, `LocaleSchema`, `FormUxAdviceSchema` và các type dùng chung.
 ### Hợp đồng dữ liệu, types và persistence
 
 - `prisma/schema.prisma` định nghĩa hai model cố định `AppDefinition` và `AppDataRecord` cùng các model hỗ trợ xác thực.
 - `lib/schemas/appSpecSchema.ts` định nghĩa `FieldSchema`, `EntitySchema`, `AppSpecSchema`, `SavedViewsConfigSchema`, `NarrativeInsightSchema`, `SchemaAdviceSchema`, `WorkflowSchema`, `LocaleSchema`, `FormUxAdviceSchema` và các runtime Zod schema.
 - `types/` chứa các TypeScript type tập trung: `types/appSpec.ts`, `types/auth.ts` và export qua `types/index.ts`.
 - `lib/validation/buildRuntimeZod.ts` dựng runtime validation schema từ metadata field mới và cũ.
+- `lib/schema-evolution/diffAppSpec.ts` chứa `findBreakingChanges` và `applyRefinePolicy` để bảo toàn `fieldName`/`entityName` khi refine.
+- `lib/public-form/publicForm.ts` chứa logic thuần của biểu mẫu công khai: bật/tắt, hết hạn, trường công khai và `validatePublicSubmission`.
+- `lib/uploads/allowedFiles.ts` chứa danh sách định dạng tệp được phép (kèm Content-Type do máy chủ quyết định) và `allowsPublicFileUpload`.
 - `server/db/prisma.ts` cung cấp Prisma singleton.
+- Các thực thể bắt đầu bằng `__` (`__system_audit`, `__spec_history`) là dữ liệu hệ thống trong `AppDataRecord`, chỉ được ghi từ mã phía máy chủ.
 
 ### Server Modules (server/)
 
-- `server/actions/aiActions.ts` chứa `generateAppAction`, `refineAppAction` và `generateMockDataAction`.
-- `server/actions/runtimeActions.ts` chứa `getRecords`, `createRecord`, `updateRecord`, `deleteRecord` và `submitPublicRecordAction` cho dữ liệu JSONB.
+- `server/actions/aiActions.ts` chứa `createAppFromTemplateAction`, `generateAppAction`, `refineAppAction`, `deleteAppAction`, `generateMockDataAction` và `generateAllMockDataAction`.
+- `server/actions/runtimeActions.ts` chứa `getRecords`, `createRecord`, `updateRecord`, `deleteRecord`, `bulkImportRecordsAction`, `getAuditLogsAction`, `uploadFileAction` và `submitPublicRecordAction` cho dữ liệu JSONB.
+- `server/actions/publicFormActions.ts` đọc/lưu cấu hình biểu mẫu công khai (ADMIN).
+- `server/actions/specHistoryActions.ts` khôi phục AppSpec phiên bản trước (ADMIN).
+- `server/actions/appCopilotActions.ts` trợ lý AI nâng cấp ứng dụng đang chạy (ADMIN).
+- `server/actions/requirementChatActions.ts` hội thoại AI phân tích yêu cầu trước khi tạo ứng dụng.
+- `server/actions/adminActions.ts` thống kê, quản lý người dùng và ứng dụng cho SUPER_ADMIN.
+- `server/actions/profileActions.ts` hồ sơ cá nhân, ảnh đại diện và đổi mật khẩu.
 - `server/actions/authActions.ts` xử lý đăng ký tài khoản và phân quyền.
 - `server/actions/memberActions.ts` quản lý thành viên và vai trò ứng dụng.
 - `server/actions/insightActions.ts` tạo narrative insight từ aggregate đã tính sẵn.
@@ -33,7 +39,10 @@
 - `server/actions/scenarioActions.ts` tạo AppSpec và dữ liệu cho demo một lần bấm.
 - `server/actions/uxAdvisorActions.ts` tạo đề xuất UX biểu mẫu bằng Zod.
 - `server/security/rbac.ts` kiểm tra vai trò người dùng (OWNER, ADMIN, EDITOR, VIEWER).
-- `server/security/rateLimiter.ts` bảo vệ ứng dụng và API khỏi spam/bot.
+- `server/security/rateLimiter.ts` giới hạn tần suất trong bộ nhớ: `checkRateLimit`, `checkPublicFormRateLimit` và `checkAiRateLimit` (10 lượt AI/phút/người dùng). Mọi action gọi AI mới phải gọi `checkAiRateLimit` sau bước kiểm tra quyền.
+- `server/security/clientIp.ts` lấy IP người gửi từ header proxy.
+- `server/security/auth.ts` cấu hình NextAuth v5 (Credentials, JWT); `middleware.ts` chặn `/admin`, `/app`, `/profile` khi chưa đăng nhập.
+- `server/services/specHistory.ts` lưu snapshot AppSpec vào thực thể `__spec_history`.
 - `server/services/logger.ts` ghi nhận audit log và sự kiện hệ thống.
 - `server/services/triggerWebhook.ts` kích hoạt webhook sự kiện dữ liệu.
 
@@ -57,7 +66,14 @@
 - `components/dynamic/AppMembersModal.tsx` quản lý phân quyền thành viên trong App.
 - `components/dynamic/AuditLogDrawer.tsx` xem lịch sử thao tác dữ liệu.
 - `components/dynamic/ImportDataWizard.tsx` wizard import dữ liệu Excel/CSV với Zod validation.
-- `components/dynamic/fields/` chứa các field nâng cao, conditional form và relation select.
+- `components/dynamic/PublicFieldSettings.tsx` chọn trường thu thập qua biểu mẫu công khai.
+- `components/dynamic/RestoreSpecButton.tsx` khôi phục AppSpec phiên bản trước.
+- `components/dynamic/AppCopilotDock.tsx` khung trợ lý AI nâng cấp và sửa lỗi ứng dụng.
+- `components/dynamic/AiRequirementChatModal.tsx` hội thoại AI phân tích nghiệp vụ trước khi tạo app.
+- `components/dynamic/NotificationBell.tsx` thông báo biến động dữ liệu từ audit log.
+- `components/dynamic/DeleteAppButton.tsx` và `components/dynamic/UserProfileMenu.tsx` xóa app và menu tài khoản.
+- `components/dynamic/fields/` chứa các field nâng cao, conditional form và relation select. `FileUpload` phải nhận `appId` để máy chủ kiểm tra quyền tải tệp.
+- `components/admin/` và `app/admin/` là khu vực quản trị hệ thống (SUPER_ADMIN); `components/profile/` và `app/profile/` là hồ sơ cá nhân.
 - `components/shared/TemplateGallery.tsx` hiển thị 7 mẫu ứng dụng tiếng Việt và tạo dữ liệu thử.
 - `lib/templates/appTemplates.ts` chứa các AppSpec template chuẩn.
 - `lib/analytics/checkDataQuality.ts` chứa pure analyzer cho dữ liệu JSONB.
@@ -85,8 +101,11 @@ Chạy từ thư mục root bằng phiên bản Node/pnpm đã được dự án
 ```bash
 pnpm tsc --noEmit
 pnpm lint
+pnpm test
 pnpm prisma generate
 ```
+
+`pnpm test` chạy Vitest trên `tests/**/*.test.ts`. Test logic thuần (`buildRuntimeZod`, `diffAppSpec`, `publicForm`, `allowedFiles`, `rateLimiter`) không cần cơ sở dữ liệu. Test `rbac` và `runtimeActions` mock `@/server/security/auth`, `@/server/db/prisma` và `next/*` bằng `vi.mock`. Khi thêm hoặc sửa server action có kiểm tra quyền, bổ sung test từ chối truy cập tương ứng.
 
 Các lệnh kiểm tra bổ sung:
 

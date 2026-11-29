@@ -4,6 +4,8 @@ import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
 import { DynamicDashboard } from "@/components/dynamic/DynamicDashboard";
 import { DynamicTable, type TableRecord } from "@/components/dynamic/DynamicTable";
 import { PublicFormGuard } from "@/components/dynamic/PublicFormGuard";
+import { isPublicFormEnabled, pickPublicEntity } from "@/lib/public-form/publicForm";
+import { requireAppRole } from "@/server/security/rbac";
 
 interface PageProps {
   params: Promise<{ appId: string }>;
@@ -28,10 +30,25 @@ export default async function EmbedPage({ params, searchParams }: PageProps) {
   if (!appRecord) notFound();
 
   const appSpec = AppSpecSchema.parse(appRecord.spec);
-  const entity = appSpec.entities[0];
+  const entity = view === "form" ? pickPublicEntity(appSpec) : appSpec.entities[0];
   if (!entity) notFound();
 
-  const rawRecords = await prisma.appDataRecord.findMany({
+  if (view !== "form" && !(await requireAppRole(appId, "VIEWER")).authorized) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
+        <section className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Dữ liệu được bảo vệ
+          </h1>
+          <p className="mt-2 text-sm text-slate-500">
+            Bạn cần đăng nhập bằng tài khoản thành viên của ứng dụng để xem nội dung này.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  const rawRecords = view === "form" ? [] : await prisma.appDataRecord.findMany({
     where: { appId, entityName: entity.entityName },
     orderBy: { createdAt: "desc" },
   });
@@ -43,7 +60,7 @@ export default async function EmbedPage({ params, searchParams }: PageProps) {
 
   if (view === "form") {
     const publicFields = entity.fields.filter((field) => field.isPublic !== false);
-    if (publicFields.length === 0) {
+    if (publicFields.length === 0 || !isPublicFormEnabled(appSpec)) {
       return (
         <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
           <section className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">

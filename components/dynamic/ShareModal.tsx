@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { PublicFieldSettings } from "@/components/dynamic/PublicFieldSettings";
 
 interface ShareModalProps {
   appId: string;
@@ -19,7 +20,7 @@ interface ShareModalProps {
   triggerLabel?: string;
 }
 
-type ShareTab = "link" | "embed";
+type ShareTab = "fields" | "link" | "embed";
 type EmbedView = "dashboard" | "form" | "table";
 
 export const ShareModal: React.FC<ShareModalProps> = ({
@@ -29,7 +30,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 }) => {
   const [shareUrl, setShareUrl] = useState("");
   const [copied, setCopied] = useState<"link" | "embed" | null>(null);
-  const [tab, setTab] = useState<ShareTab>("link");
+  const [tab, setTab] = useState<ShareTab>("fields");
   const [embedView, setEmbedView] = useState<EmbedView>("dashboard");
 
   useEffect(() => {
@@ -116,7 +117,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           {triggerLabel}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
         <DialogHeader>
           <DialogTitle className="text-slate-950 dark:text-slate-100">
             Chia sẻ biểu mẫu công khai
@@ -128,6 +129,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
         <div className="flex gap-1 rounded-lg border border-slate-200/80 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-950">
           {([
+            ["fields", "Trường công khai"],
             ["link", "Link & QR"],
             ["embed", "Nhúng Website"],
           ] as const).map(([value, label]) => (
@@ -146,7 +148,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           ))}
         </div>
 
-        {tab === "link" ? (
+        {tab === "fields" ? (
+          <PublicFieldSettings appId={appId} />
+        ) : tab === "link" ? (
           <div className="space-y-4">
             <div className="flex items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50 p-1.5 dark:border-slate-800 dark:bg-slate-950">
               <input

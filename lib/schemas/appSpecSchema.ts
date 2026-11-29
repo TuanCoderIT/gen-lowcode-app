@@ -209,6 +209,8 @@ export const AppSpecSchema = z.object({
   }),
   publicForm: z
     .object({
+      // undefined = ứng dụng cũ, vẫn mở biểu mẫu như trước; false = chưa được quản trị viên bật.
+      isEnabled: z.boolean().optional(),
       expiresAt: z.string().optional(),
       thankYouMessage: z.string().optional(),
       preventDuplicateField: z.string().optional(),

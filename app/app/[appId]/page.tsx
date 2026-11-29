@@ -63,7 +63,7 @@ export default async function DynamicAppPage({ params }: PageProps) {
   const firstEntity = appSpec.entities[0];
 
   const session = await auth();
-  let userAppRole: "OWNER" | "ADMIN" | "EDITOR" | "VIEWER" = "VIEWER";
+  let userAppRole: "OWNER" | "ADMIN" | "EDITOR" | "VIEWER" | null = null;
 
   if (session?.user?.id) {
     const platformRole = (session.user as { platformRole?: string }).platformRole;
@@ -82,6 +82,25 @@ export default async function DynamicAppPage({ params }: PageProps) {
         userAppRole = membership.role;
       }
     }
+  }
+
+  if (!userAppRole) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
+        <div className="w-full max-w-md space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+            Không có quyền truy cập
+          </h2>
+          <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            Bạn chưa là thành viên của ứng dụng này. Hãy liên hệ chủ ứng dụng để được mời.
+          </p>
+          <Link href="/" className="inline-flex items-center text-xs font-semibold text-blue-600 hover:underline">
+            <ArrowLeft className="mr-1 h-4 w-4" />
+            Quay lại Trang chủ
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   let initialRecords: RecordItem[] = [];

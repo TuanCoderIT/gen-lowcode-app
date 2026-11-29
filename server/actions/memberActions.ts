@@ -1,5 +1,7 @@
 "use server";
 
+import { requireAppRole } from "@/server/security/rbac";
+
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/prisma";
 import { auth } from "@/server/security/auth";
@@ -25,6 +27,11 @@ export async function getAppMembersAction(appId: string): Promise<{
   error?: string;
 }> {
   try {
+    const authCheck = await requireAppRole(appId, "VIEWER");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
+
     const app = await prisma.appDefinition.findUnique({
       where: { appId },
       select: { ownerId: true },

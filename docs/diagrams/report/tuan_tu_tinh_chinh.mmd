@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  actor U as Người quản trị
+  participant SA as refineAppAction
+  participant AI as Gemini (AI SDK)
+  participant DF as findBreakingChanges
+  participant DB as PostgreSQL
+  U->>SA: Yêu cầu chỉnh sửa
+  SA->>SA: Kiểm tra quyền ADMIN
+  SA->>DB: Đọc AppSpec hiện tại
+  SA->>AI: AppSpec cũ và yêu cầu mới
+  AI-->>SA: AppSpec đề xuất
+  SA->>SA: Giữ cờ isPublic cũ, trường mới là riêng tư
+  SA->>DB: Đọc các bản ghi đang có
+  SA->>DF: So sánh đặc tả cũ, mới và dữ liệu
+  DF-->>SA: Danh sách thay đổi phá hủy
+  alt Có thay đổi phá hủy
+    SA-->>U: Từ chối và liệt kê lý do
+  else An toàn
+    SA->>DB: Lưu phiên bản cũ vào lịch sử
+    SA->>DB: Cập nhật AppSpec, ghi nhật ký
+    SA-->>U: Cập nhật thành công
+  end

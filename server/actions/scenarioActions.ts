@@ -1,5 +1,7 @@
 "use server";
 
+import { hideAllFieldsFromPublic } from "@/lib/public-form/publicForm";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { generateObject } from "ai";
@@ -9,6 +11,7 @@ import { generateMockDataAction } from "@/server/actions/aiActions";
 import { AppSpecSchema, type AppSpec } from "@/lib/schemas/appSpecSchema";
 import { prisma } from "@/server/db/prisma";
 import { auth } from "@/server/security/auth";
+import { checkAiRateLimit } from "@/server/security/rateLimiter";
 
 type DemoScenarioResult = {
   success: boolean;
@@ -68,6 +71,17 @@ export async function createDemoScenarioAction(
       return { success: false, error: "Vui lòng nhập mô tả kịch bản demo." };
     }
 
+    const session = await auth();
+    const ownerId = session?.user?.id;
+    if (!ownerId) {
+      return { success: false, error: "Vui lòng đăng nhập để tạo ứng dụng." };
+    }
+
+    const aiLimitError = checkAiRateLimit(ownerId);
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
+    }
+
     const google = getGoogleAI();
     const { object } = await generateObject({
       model: google("gemini-3.5-flash-lite"),
@@ -88,22 +102,13 @@ Yêu cầu bắt buộc:
 `,
     });
 
-    const appSpec = addDefaultWorkflow(AppSpecSchema.parse(object));
+    const appSpec = hideAllFieldsFromPublic(addDefaultWorkflow(AppSpecSchema.parse(object)));
     let targetAppId = appSpec.appId;
     const existing = await prisma.appDefinition.findUnique({
       where: { appId: targetAppId },
     });
     if (existing) targetAppId = `${targetAppId}_${Date.now().toString(36)}`;
     appSpec.appId = targetAppId;
-
-    const session = await auth();
-    let ownerId = session?.user?.id;
-    if (!ownerId) {
-      const fallbackAdmin = await prisma.user.findFirst({
-        where: { platformRole: "SUPER_ADMIN" },
-      });
-      ownerId = fallbackAdmin?.id;
-    }
 
     await prisma.appDefinition.create({
       data: {

@@ -1,5 +1,8 @@
 "use server";
 
+import { requireAppRole } from "@/server/security/rbac";
+import { checkAiRateLimit } from "@/server/security/rateLimiter";
+
 import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import {
@@ -35,6 +38,14 @@ export async function generateFormUxAdviceAction(
 ): Promise<FormUxAdviceActionResult> {
   try {
     const parsedSpec = AppSpecSchema.parse(appSpec);
+    const authCheck = await requireAppRole(parsedSpec.appId, "ADMIN");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
+    const aiLimitError = checkAiRateLimit(authCheck.userId ?? "");
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
+    }
     const google = getGoogleAI();
     const { object: advice } = await generateObject({
       model: google("gemini-3.5-flash-lite"),

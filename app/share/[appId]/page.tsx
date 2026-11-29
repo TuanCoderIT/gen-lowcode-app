@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/server/db/prisma";
 import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
 import { PublicFormGuard } from "@/components/dynamic/PublicFormGuard";
+import { isPublicFormEnabled, pickPublicEntity } from "@/lib/public-form/publicForm";
 
 interface PageProps {
   params: Promise<{ appId: string }>;
@@ -38,10 +39,7 @@ export default async function PublicFormPage({ params }: PageProps) {
       );
     }
   }
-  const entity =
-    appSpec.entities.find((candidate) =>
-      candidate.fields.some((field) => field.isPublic !== false)
-    ) || appSpec.entities[0];
+  const entity = pickPublicEntity(appSpec);
 
   if (!entity) {
     return (
@@ -60,7 +58,7 @@ export default async function PublicFormPage({ params }: PageProps) {
 
   const publicFields = entity.fields.filter((field) => field.isPublic !== false);
 
-  if (publicFields.length === 0) {
+  if (publicFields.length === 0 || !isPublicFormEnabled(appSpec)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
         <section className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-sm">
@@ -68,7 +66,7 @@ export default async function PublicFormPage({ params }: PageProps) {
             Biểu mẫu chưa mở
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            Chủ ứng dụng chưa bật field nào cho biểu mẫu công khai.
+            Chủ ứng dụng chưa bật biểu mẫu công khai.
           </p>
         </section>
       </main>

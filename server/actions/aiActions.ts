@@ -19,6 +19,14 @@ import {
 } from "@/lib/relations/relationUtils";
 import { prisma } from "@/server/db/prisma";
 import { requireAppRole } from "@/server/security/rbac";
+import { checkAiRateLimit } from "@/server/security/rateLimiter";
+import { hideAllFieldsFromPublic } from "@/lib/public-form/publicForm";
+import {
+  applyRefinePolicy,
+  findBreakingChanges,
+  type ExistingRecord,
+} from "@/lib/schema-evolution/diffAppSpec";
+import { SYSTEM_ENTITIES, saveSpecSnapshot } from "@/server/services/specHistory";
 
 function getGoogleAI() {
   const apiKey =
@@ -47,6 +55,12 @@ export async function createAppFromTemplateAction(templateSpec: AppSpec): Promis
   error?: string;
 }> {
   try {
+    const session = await auth();
+    const ownerId = session?.user?.id;
+    if (!ownerId) {
+      return { success: false, error: "Vui lòng đăng nhập để tạo ứng dụng." };
+    }
+
     const appSpec = AppSpecSchema.parse(templateSpec);
     let targetAppId = appSpec.appId;
     const existing = await prisma.appDefinition.findUnique({
@@ -58,14 +72,6 @@ export async function createAppFromTemplateAction(templateSpec: AppSpec): Promis
       appSpec.appId = targetAppId;
     }
 
-    const session = await auth();
-    let ownerId = session?.user?.id;
-    if (!ownerId) {
-      const fallbackAdmin = await prisma.user.findFirst({
-        where: { platformRole: "SUPER_ADMIN" },
-      });
-      ownerId = fallbackAdmin?.id;
-    }
 
     const savedApp = await prisma.appDefinition.create({
       data: {
@@ -128,6 +134,17 @@ export async function generateAppAction(prompt: string): Promise<{
       return { success: false, error: "Vui lòng nhập mô tả ứng dụng (Prompt)" };
     }
 
+    const session = await auth();
+    const ownerId = session?.user?.id;
+    if (!ownerId) {
+      return { success: false, error: "Vui lòng đăng nhập để tạo ứng dụng." };
+    }
+
+    const aiLimitError = checkAiRateLimit(ownerId);
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
+    }
+
     const google = getGoogleAI();
 
     const { object: rawAppSpec } = await generateObject({
@@ -147,7 +164,7 @@ STRICT RULES:
    If component is "VietQRInput", you may optionally provide vietqrConfig ({ bankId, accountNo, accountName, amountField, descriptionField }) where amountField references a CurrencyInput/NumberInput fieldName in the same entity.
 5. Provide a realistic appId starting with app_ (e.g., app_customer_crm).
 6. Choose the visual theme that best matches the application's domain from exactly one of: "blue", "emerald", "violet", "amber", "rose".
-7. Set isPublic to false only for internal fields that should stay out of the public form. Keep it true for fields suitable for public data collection.
+7. Set isPublic to false for every field. The administrator chooses public fields later.
 8. Keep savedViews omitted for a new app until the user creates a saved view in the app UI.
 9. Omit optional properties ("relation", "visibleWhen", "validation", "placeholder", "defaultValue") completely when not needed. NEVER output empty strings "" for "relation.targetEntity" or "relation.displayField". Use "relation" only when linking to another entity in the entities array.
 10. Use publicForm only when the prompt asks for an expiring public form, a thank-you message, or duplicate prevention.
@@ -157,7 +174,7 @@ STRICT RULES:
 `,
     });
 
-    const appSpec = sanitizeGeneratedAppSpec(rawAppSpec);
+    const appSpec = hideAllFieldsFromPublic(sanitizeGeneratedAppSpec(rawAppSpec));
 
     // Check unique appId
     let targetAppId = appSpec.appId;
@@ -169,14 +186,6 @@ STRICT RULES:
       appSpec.appId = targetAppId;
     }
 
-    const session = await auth();
-    let ownerId = session?.user?.id;
-    if (!ownerId) {
-      const fallbackAdmin = await prisma.user.findFirst({
-        where: { platformRole: "SUPER_ADMIN" },
-      });
-      ownerId = fallbackAdmin?.id;
-    }
 
     const savedApp = await prisma.appDefinition.create({
       data: {
@@ -241,6 +250,11 @@ export async function refineAppAction(
       return { success: false, error: authCheck.error };
     }
 
+    const aiLimitError = checkAiRateLimit(authCheck.userId ?? "");
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
+    }
+
     const currentApp = await prisma.appDefinition.findUnique({
       where: { appId },
     });
@@ -256,7 +270,7 @@ export async function refineAppAction(
       model: google("gemini-3.6-flash"),
       schema: AppSpecSchema,
       maxRetries: 0,
-      abortSignal: AbortSignal.timeout(60_000),
+      abortSignal: AbortSignal.timeout(150_000),
       prompt: `You are an expert Enterprise Data Architect.
 You need to update an existing Application Specification based on a user's refinement request.
 
@@ -283,13 +297,27 @@ CRITICAL RULES:
 `,
     });
 
-    const updatedSpec = sanitizeGeneratedAppSpec(rawUpdatedSpec);
+    const updatedSpec = applyRefinePolicy(currentSpec, sanitizeGeneratedAppSpec(rawUpdatedSpec));
     // Ensure appId remains identical
     updatedSpec.appId = appId;
     if (currentSpec.savedViews && !updatedSpec.savedViews) {
       updatedSpec.savedViews = currentSpec.savedViews;
     }
 
+    // Từ chối đặc tả mới nếu làm dữ liệu đang có không còn đọc được.
+    const records = await prisma.appDataRecord.findMany({
+      where: { appId, entityName: { notIn: SYSTEM_ENTITIES } },
+      select: { entityName: true, data: true },
+    });
+    const issues = findBreakingChanges(currentSpec, updatedSpec, records as ExistingRecord[]);
+    if (issues.length > 0) {
+      return {
+        success: false,
+        error: `Không áp dụng thay đổi vì ảnh hưởng dữ liệu đang có: ${issues.join("; ")}.`,
+      };
+    }
+
+    await saveSpecSnapshot(appId, currentApp.spec, refinePrompt.slice(0, 200));
     const updatedApp = await prisma.appDefinition.update({
       where: { appId },
       data: {
@@ -298,59 +326,6 @@ CRITICAL RULES:
         spec: updatedSpec as unknown as Prisma.InputJsonValue,
       },
     });
-
-    // Làm sạch dữ liệu cũ nếu có field vừa chuyển từ relation -> Select với options
-    for (const newEntity of updatedSpec.entities) {
-      const oldEntity = currentSpec.entities.find(
-        (e) => e.entityName === newEntity.entityName
-      );
-      if (!oldEntity) continue;
-
-      const convertedFields = newEntity.fields.filter((newField) => {
-        const oldField = oldEntity.fields.find(
-          (f) => f.fieldName === newField.fieldName
-        );
-        return (
-          Boolean(oldField?.relation) &&
-          !newField.relation &&
-          newField.component === "Select" &&
-          Boolean(newField.options?.length)
-        );
-      });
-
-      if (convertedFields.length === 0) continue;
-
-      const existingRecords = await prisma.appDataRecord.findMany({
-        where: { appId, entityName: newEntity.entityName },
-        select: { id: true, data: true },
-      });
-
-      await Promise.all(
-        existingRecords.map(async (rec, idx) => {
-          const recData = { ...(rec.data as Record<string, unknown>) };
-          let changed = false;
-
-          for (const field of convertedFields) {
-            const validValues = (field.options || []).map((o) => o.value);
-            const currentVal = recData[field.fieldName];
-            if (
-              validValues.length > 0 &&
-              (typeof currentVal !== "string" || !validValues.includes(currentVal))
-            ) {
-              recData[field.fieldName] = validValues[idx % validValues.length];
-              changed = true;
-            }
-          }
-
-          if (changed) {
-            await prisma.appDataRecord.update({
-              where: { id: rec.id },
-              data: { data: recData as unknown as Prisma.InputJsonValue },
-            });
-          }
-        })
-      );
-    }
 
     try {
       await prisma.appDataRecord.create({
@@ -732,6 +707,16 @@ export async function generateMockDataAction(
       };
     }
 
+    const authCheck = await requireAppRole(appId, "EDITOR");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
+
+    const aiLimitError = checkAiRateLimit(authCheck.userId ?? "");
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
+    }
+
     const currentApp = await prisma.appDefinition.findUnique({
       where: { appId },
     });
@@ -785,6 +770,14 @@ export async function generateAllMockDataAction(
   try {
     if (!appId?.trim()) {
       return { success: false, error: "Thiếu mã ứng dụng" };
+    }
+    const authCheck = await requireAppRole(appId, "EDITOR");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
+    const aiLimitError = checkAiRateLimit(authCheck.userId ?? "");
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
     }
     const currentApp = await prisma.appDefinition.findUnique({
       where: { appId },

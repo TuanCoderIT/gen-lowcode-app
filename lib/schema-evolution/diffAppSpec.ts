@@ -1,0 +1,91 @@
+import type { AppSpec, FieldSpec } from "@/lib/schemas/appSpecSchema";
+
+export type ExistingRecord = { entityName: string; data: Record<string, unknown> };
+
+const TEXT_TYPES = new Set(["string", "textarea", "address", "phone"]);
+const SCALAR_TYPES = new Set([...TEXT_TYPES, "number", "currency", "date", "rating"]);
+
+/** Giá trị đã lưu theo kiểu cũ có còn đọc đúng theo kiểu mới hay không. */
+function isCompatibleType(from: string, to: string) {
+  if (from === to) return true;
+  if (TEXT_TYPES.has(to)) return to !== "phone" && SCALAR_TYPES.has(from);
+  if (to === "number") return from === "currency" || from === "rating";
+  if (to === "currency") return from === "number";
+  return false;
+}
+
+const hasValue = (value: unknown) =>
+  value !== undefined && value !== null && value !== "" &&
+  !(Array.isArray(value) && value.length === 0);
+
+function checkField(before: FieldSpec, after: FieldSpec, values: unknown[]): string | null {
+  const name = `"${before.label}" (${before.fieldName})`;
+
+  if (!isCompatibleType(before.dataType, after.dataType)) {
+    return `Đổi kiểu trường ${name} từ ${before.dataType} sang ${after.dataType}`;
+  }
+  if ((before.relation?.targetEntity ?? "") !== (after.relation?.targetEntity ?? "")) {
+    return `Thay đổi liên kết của trường ${name}`;
+  }
+  if (!after.relation && after.options?.length) {
+    const allowed = new Set(after.options.map((option) => option.value));
+    const orphaned = values.flat().some((value) => !allowed.has(String(value)));
+    if (orphaned) return `Danh sách lựa chọn của trường ${name} thiếu giá trị đang được sử dụng`;
+  }
+  return null;
+}
+
+/**
+ * Liệt kê thay đổi phá hủy: chỉ tính những thay đổi làm dữ liệu ĐANG CÓ
+ * không còn hiển thị hoặc không còn hợp lệ.
+ */
+export function findBreakingChanges(
+  before: AppSpec,
+  after: AppSpec,
+  records: ExistingRecord[]
+): string[] {
+  const issues: string[] = [];
+
+  for (const entity of before.entities) {
+    const rows = records.filter((record) => record.entityName === entity.entityName);
+    if (rows.length === 0) continue;
+
+    const next = after.entities.find((item) => item.entityName === entity.entityName);
+    if (!next) {
+      issues.push(`Xóa hoặc đổi tên thực thể "${entity.displayName}" đang có ${rows.length} bản ghi`);
+      continue;
+    }
+
+    for (const field of entity.fields) {
+      const values = rows.map((row) => row.data[field.fieldName]).filter(hasValue);
+      if (values.length === 0) continue;
+
+      const nextField = next.fields.find((item) => item.fieldName === field.fieldName);
+      const issue = nextField
+        ? checkField(field, nextField, values)
+        : `Xóa hoặc đổi tên trường "${field.label}" (${field.fieldName}) đang có ${values.length} giá trị`;
+      if (issue) issues.push(issue);
+    }
+  }
+
+  return issues;
+}
+
+/** AI không được tự thay đổi cờ công khai: giữ cờ cũ, trường mới luôn riêng tư. */
+export function applyRefinePolicy(before: AppSpec, after: AppSpec): AppSpec {
+  return {
+    ...after,
+    // AI được sửa thời hạn, lời cảm ơn... nhưng không được tự bật/tắt biểu mẫu.
+    publicForm: { ...before.publicForm, ...after.publicForm, isEnabled: before.publicForm?.isEnabled },
+    entities: after.entities.map((entity) => {
+      const oldEntity = before.entities.find((item) => item.entityName === entity.entityName);
+      return {
+        ...entity,
+        fields: entity.fields.map((field) => {
+          const old = oldEntity?.fields.find((item) => item.fieldName === field.fieldName);
+          return { ...field, isPublic: old ? old.isPublic : false };
+        }),
+      };
+    }),
+  };
+}

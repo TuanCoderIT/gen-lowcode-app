@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import { RestoreSpecButton } from "@/components/dynamic/RestoreSpecButton";
+
+import React, { useEffect, useState, useTransition } from "react";
 import {
   AuditLogItem,
   getAuditLogsAction,
@@ -93,10 +95,13 @@ export const AuditLogDrawer: React.FC<AuditLogDrawerProps> = ({
   const handleOpen = (nextOpen: boolean) => {
     if (setControlledOpen) setControlledOpen(nextOpen);
     else setInternalOpen(nextOpen);
-    if (nextOpen) {
-      fetchLogs();
-    }
   };
+
+  // Tải nhật ký cả khi ngăn được mở từ bên ngoài (prop open), không chỉ qua handleOpen.
+  useEffect(() => {
+    if (isOpen) fetchLogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, appId]);
 
   const toggleExpand = (id: string) => {
     setExpandedId((prev) => (prev === id ? null : id));
@@ -152,6 +157,8 @@ export const AuditLogDrawer: React.FC<AuditLogDrawerProps> = ({
               </Button>
             </div>
           </DialogHeader>
+
+          <RestoreSpecButton appId={appId} />
 
           {/* Log Items List */}
           <div className="flex-1 overflow-y-auto py-3 space-y-2.5">

@@ -42,9 +42,11 @@ interface SelectSlice {
 const CHART_COLORS = ["#475569", "#64748b", "#94a3b8", "#cbd5e1", "#334155"];
 
 const isNumericField = (field: FieldSpec) =>
-  field.dataType === "number" || field.component === "NumberInput";
+  field.dataType === "number" || field.component === "NumberInput" ||
+  field.dataType === "currency" || field.component === "CurrencyInput";
 
-const isSelectField = (field: FieldSpec) => field.component === "Select";
+// Trường liên kết lưu id bản ghi nên không dùng làm nhóm biểu đồ.
+const isSelectField = (field: FieldSpec) => field.component === "Select" && !field.relation;
 
 const toNumber = (value: unknown) => {
   const number = typeof value === "number" ? value : Number(value);

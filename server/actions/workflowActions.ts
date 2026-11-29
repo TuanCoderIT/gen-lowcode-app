@@ -1,5 +1,7 @@
 "use server";
 
+import { requireAppRole } from "@/server/security/rbac";
+
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import {
@@ -14,6 +16,10 @@ export async function saveWorkflowAction(
   workflow: Workflow
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const authCheck = await requireAppRole(appId, "ADMIN");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
     const parsedWorkflow = WorkflowSchema.parse(workflow);
     const app = await prisma.appDefinition.findUnique({ where: { appId } });
     if (!app) return { success: false, error: `Không tìm thấy ứng dụng ${appId}` };

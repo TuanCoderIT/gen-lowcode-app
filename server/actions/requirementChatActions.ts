@@ -1,5 +1,8 @@
 "use server";
 
+import { auth } from "@/server/security/auth";
+import { checkAiRateLimit } from "@/server/security/rateLimiter";
+
 import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { z } from "zod";
@@ -155,8 +158,16 @@ export async function sendRequirementChatMessageAction(
   error?: string;
 }> {
   try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return { success: false, error: "Vui lòng đăng nhập để sử dụng chức năng này." };
+    }
     if (!latestInput || !latestInput.trim()) {
       return { success: false, error: "Vui lòng nhập nội dung trao đổi." };
+    }
+    const aiLimitError = checkAiRateLimit(session.user.id);
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
     }
 
     const instantOutOfScope = getInstantOutOfScopeResponse(latestInput);

@@ -12,9 +12,17 @@ function parseCurrency(value: unknown) {
     .replace(/[^\d,.-]/g, "")
     .replace(/\./g, "")
     .replace(",", ".");
+  // "abc" bị lọc thành chuỗi rỗng và Number("") === 0, nên phải trả về giá trị gốc.
+  if (!/[0-9]/.test(normalized)) return value;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : value;
 }
+
+/** Chuỗi có thông báo tiếng Việt khi trường bắt buộc chưa được nhập (undefined). */
+const requiredString = (field: FieldSpec) =>
+  z.string({
+    error: (issue) => (issue.input === undefined ? `${field.label} là bắt buộc` : undefined),
+  });
 
 function applyStringValidation(schema: z.ZodString, field: FieldSpec) {
   let result = schema;
@@ -49,8 +57,20 @@ function makeOptional(schema: z.ZodTypeAny, field: FieldSpec) {
   return field.required ? schema : schema.optional().nullable();
 }
 
+/** Chuỗi rỗng từ form được coi là "chưa nhập" TRƯỚC khi xét bắt buộc/tùy chọn. */
+function fromFormValue(
+  schema: z.ZodTypeAny,
+  field: FieldSpec,
+  convert: (value: unknown) => unknown = (value) => value
+) {
+  return z.preprocess(
+    (value) => (isEmptyValue(value) ? undefined : convert(value)),
+    makeOptional(schema, field)
+  );
+}
+
 function buildStringSchema(field: FieldSpec) {
-  const schema = applyStringValidation(z.string(), field);
+  const schema = applyStringValidation(requiredString(field), field);
   return makeOptional(
     field.required ? schema.min(1, `${field.label} là bắt buộc`) : schema,
     field
@@ -58,10 +78,9 @@ function buildStringSchema(field: FieldSpec) {
 }
 
 function buildNumberSchema(field: FieldSpec, currency = false) {
-  let schema: z.ZodTypeAny = z.preprocess(
-    currency ? parseCurrency : (value) => (isEmptyValue(value) ? undefined : value),
-    z.coerce.number({ message: `${field.label} phải là một giá trị số hợp lệ` })
-  );
+  let schema: z.ZodTypeAny = z.coerce.number({
+    message: `${field.label} phải là một giá trị số hợp lệ`,
+  });
 
   if (field.validation?.min !== undefined) {
     schema = schema.pipe(
@@ -80,7 +99,7 @@ function buildNumberSchema(field: FieldSpec, currency = false) {
     );
   }
 
-  return makeOptional(schema, field);
+  return fromFormValue(schema, field, currency ? parseCurrency : undefined);
 }
 
 function buildSelectSchema(field: FieldSpec, multiple = false) {
@@ -88,7 +107,11 @@ function buildSelectSchema(field: FieldSpec, multiple = false) {
   const optionMessage = `${field.label} có giá trị không nằm trong danh sách lựa chọn`;
 
   if (multiple) {
-    let schema = z.array(z.string());
+    let schema = field.required
+      ? z
+          .array(z.string(), { error: `${field.label} là bắt buộc` })
+          .min(1, `${field.label} là bắt buộc`)
+      : z.array(z.string());
     if (values.length > 0) {
       schema = schema.superRefine((items, context) => {
         items.forEach((item, index) => {
@@ -105,7 +128,7 @@ function buildSelectSchema(field: FieldSpec, multiple = false) {
     return makeOptional(schema, field);
   }
 
-  let schema = z.string();
+  let schema = requiredString(field);
   if (values.length > 0) {
     schema = schema.refine((value) => values.includes(value), optionMessage);
   }
@@ -113,21 +136,17 @@ function buildSelectSchema(field: FieldSpec, multiple = false) {
 }
 
 function buildRatingSchema(field: FieldSpec) {
-  const schema = z.preprocess(
-    (value) => (isEmptyValue(value) ? undefined : value),
-    z.coerce
+  const schema = z.coerce
     .number({ message: `${field.label} phải là số sao hợp lệ` })
     .int(`${field.label} phải là số nguyên`)
     .min(1, `${field.label} tối thiểu là 1 sao`)
-    .max(5, `${field.label} tối đa là 5 sao`)
-  );
-  return makeOptional(schema, field);
+    .max(5, `${field.label} tối đa là 5 sao`);
+  return fromFormValue(schema, field);
 }
 
 function buildPhoneSchema(field: FieldSpec) {
   const schema = applyStringValidation(
-    z
-      .string()
+    requiredString(field)
       .regex(
         /^(?:\+84|0)(?:3|5|7|8|9)\d{8}$/,
         `${field.label} không đúng định dạng số điện thoại Việt Nam`
@@ -143,7 +162,7 @@ function buildPhoneSchema(field: FieldSpec) {
 }
 
 function buildFileSchema(field: FieldSpec) {
-  const schema = z.string().refine(
+  const schema = requiredString(field).refine(
     (value) => {
       if (!value.trim()) return !field.required;
       try {
@@ -159,7 +178,7 @@ function buildFileSchema(field: FieldSpec) {
 }
 
 function buildSignatureSchema(field: FieldSpec) {
-  const schema = z.string().refine(
+  const schema = requiredString(field).refine(
     (value) => {
       if (!value.trim()) return !field.required;
       return value.startsWith("data:image/");
@@ -226,13 +245,10 @@ export function buildRuntimeZodSchema(fields: FieldSpec[]) {
       runtimeField.component === "DatePicker" ||
       runtimeField.dataType === "date"
     ) {
-      const dateSchema = z.preprocess(
-        (value) => (isEmptyValue(value) ? undefined : value),
-        z.coerce.date({
-          message: `${runtimeField.label} phải là ngày hợp lệ`,
-        })
+      schema = fromFormValue(
+        z.coerce.date({ message: `${runtimeField.label} phải là ngày hợp lệ` }),
+        runtimeField
       );
-      schema = makeOptional(dateSchema, runtimeField);
     } else if (
       runtimeField.component === "Checkbox" ||
       runtimeField.dataType === "boolean"
@@ -272,7 +288,7 @@ export function buildRuntimeZodSchema(fields: FieldSpec[]) {
       schema = buildVietQRSchema(runtimeField);
     } else if (runtimeField.component === "EmailInput") {
       const emailSchema = applyStringValidation(
-        z.string().email(`${runtimeField.label} không đúng định dạng email`),
+        requiredString(runtimeField).email(`${runtimeField.label} không đúng định dạng email`),
         runtimeField
       );
       schema = makeOptional(

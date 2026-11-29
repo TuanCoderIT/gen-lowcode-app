@@ -1,0 +1,24 @@
+sequenceDiagram
+  autonumber
+  actor K as Người dùng công khai
+  participant F as PublicFormGuard
+  participant SA as submitPublicRecordAction
+  participant V as validatePublicSubmission
+  participant DB as PostgreSQL
+  K->>F: Điền và gửi biểu mẫu
+  F->>SA: Dữ liệu, honeypot, thời điểm mở form
+  SA->>SA: Kiểm tra honeypot, thời gian thao tác
+  SA->>SA: Giới hạn 5 lượt mỗi phút theo IP
+  SA->>DB: Đọc AppSpec
+  SA->>V: Dữ liệu nhận được
+  V->>V: Biểu mẫu đang bật, còn hạn
+  V->>V: Chỉ giữ trường công khai, kiểm tra bằng Zod
+  alt Không hợp lệ
+    V-->>SA: Lý do từ chối
+    SA-->>F: Thông báo lỗi
+  else Hợp lệ
+    SA->>DB: Kiểm tra trùng lặp
+    SA->>DB: Lưu bản ghi và nhật ký
+    SA-->>F: Thành công
+    F-->>K: Hiển thị lời cảm ơn
+  end

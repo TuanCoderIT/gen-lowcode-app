@@ -1,5 +1,8 @@
 "use server";
 
+import { requireAppRole } from "@/server/security/rbac";
+import { checkAiRateLimit } from "@/server/security/rateLimiter";
+
 import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import {
@@ -31,10 +34,22 @@ function getGoogleAI() {
 }
 
 export async function generateNarrativeInsightAction(
+  appId: string,
   appName: string,
   aggregates: InsightAggregates
 ): Promise<NarrativeInsightActionResult> {
   try {
+    if (!appId?.trim()) {
+      return { success: false, error: "Thiếu mã ứng dụng để phân tích" };
+    }
+    const authCheck = await requireAppRole(appId, "VIEWER");
+    if (!authCheck.authorized) {
+      return { success: false, error: authCheck.error };
+    }
+    const aiLimitError = checkAiRateLimit(authCheck.userId ?? "");
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
+    }
     if (!appName?.trim()) {
       return { success: false, error: "Thiếu tên ứng dụng để phân tích" };
     }

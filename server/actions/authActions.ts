@@ -3,6 +3,8 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/server/db/prisma";
 import { auth, signOut } from "@/server/security/auth";
+import { getClientIp } from "@/server/security/clientIp";
+import { checkRateLimit } from "@/server/security/rateLimiter";
 import { z } from "zod";
 
 const RegisterSchema = z.object({
@@ -17,6 +19,16 @@ export async function registerUserAction(formData: {
   password: string;
 }) {
   try {
+    // Mỗi IP tối đa 5 lần đăng ký trong 10 phút để chặn tạo tài khoản hàng loạt
+    const clientIp = await getClientIp();
+    const rateLimit = checkRateLimit(`register_${clientIp}`, 5, 10 * 60 * 1000);
+    if (!rateLimit.allowed) {
+      return {
+        success: false,
+        error: `Bạn đăng ký quá nhiều lần. Vui lòng chờ ${rateLimit.retryAfterSeconds} giây rồi thử lại.`,
+      };
+    }
+
     const validated = RegisterSchema.parse(formData);
     const email = validated.email.trim().toLowerCase();
 

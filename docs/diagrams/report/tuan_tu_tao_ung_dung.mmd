@@ -1,0 +1,25 @@
+sequenceDiagram
+  autonumber
+  actor U as Người quản trị
+  participant UI as LandingPromptForm
+  participant SA as generateAppAction
+  participant AI as Gemini (AI SDK)
+  participant DB as PostgreSQL
+  U->>UI: Nhập mô tả nghiệp vụ
+  UI->>SA: Gửi câu lệnh
+  SA->>SA: Kiểm tra phiên đăng nhập
+  alt Chưa đăng nhập
+    SA-->>UI: Yêu cầu đăng nhập
+  else Đã đăng nhập
+    SA->>AI: Câu lệnh kèm AppSpecSchema
+    AI-->>SA: Đối tượng AppSpec (JSON)
+    alt Đúng lược đồ
+      SA->>SA: Chuẩn hóa liên kết, đặt mọi trường là riêng tư
+      SA->>DB: Lưu AppDefinition và quyền OWNER
+      SA-->>UI: Trả về appId
+      UI-->>U: Chuyển đến /app/[appId]
+    else Sai lược đồ, quá hạn hoặc dịch vụ lỗi
+      SA-->>UI: Thông báo lỗi
+      UI-->>U: Đề nghị thử lại
+    end
+  end

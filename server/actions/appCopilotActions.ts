@@ -5,6 +5,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
 import { requireAppRole } from "@/server/security/rbac";
+import { checkAiRateLimit } from "@/server/security/rateLimiter";
 import { AppSpec, AppSpecSchema } from "@/lib/schemas/appSpecSchema";
 import { sanitizeAppSpecStructure } from "@/lib/relations/relationUtils";
 
@@ -188,6 +189,11 @@ export async function sendAppCopilotMessageAction(
 
     if (!latestInput || !latestInput.trim()) {
       return { success: false, error: "Vui lòng nhập câu hỏi hoặc yêu cầu." };
+    }
+
+    const aiLimitError = checkAiRateLimit(authCheck.userId ?? "");
+    if (aiLimitError) {
+      return { success: false, error: aiLimitError };
     }
 
     const instantOutOfScope = getInstantAppOutOfScopeResponse(latestInput);

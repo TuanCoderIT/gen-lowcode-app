@@ -1,5 +1,7 @@
 "use server";
 
+import { requireAppRole } from "@/server/security/rbac";
+
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import {
@@ -35,6 +37,9 @@ async function updateSavedViews(
   appId: string,
   savedViews: SavedViewsConfig
 ): Promise<SavedViewActionResult> {
+  const authCheck = await requireAppRole(appId, "EDITOR");
+  if (!authCheck.authorized) return { success: false, error: authCheck.error };
+
   const current = await readSavedViews(appId);
   if (!current) return { success: false, error: `Không tìm thấy ứng dụng ${appId}` };
 

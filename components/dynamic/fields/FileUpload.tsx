@@ -4,8 +4,10 @@ import React, { useState } from "react";
 import { Loader2, FileCheck2, ExternalLink, X, AlertCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { uploadFileAction } from "@/server/actions/runtimeActions";
+import { ALLOWED_UPLOAD_EXTENSIONS } from "@/lib/uploads/allowedFiles";
 
 interface FileUploadProps {
+  appId?: string;
   value: unknown;
   onChange: (value: string) => void;
   id?: string;
@@ -44,6 +46,7 @@ function formatFileSize(bytes?: number): string {
 }
 
 export const FileUpload: React.FC<FileUploadProps> = ({
+  appId,
   value,
   onChange,
   id,
@@ -58,6 +61,12 @@ export const FileUpload: React.FC<FileUploadProps> = ({
 
     setErrorMessage(null);
 
+    if (!appId) {
+      setErrorMessage("Không xác định được ứng dụng để tải tệp lên.");
+      event.target.value = "";
+      return;
+    }
+
     // Kiểm tra dung lượng sơ bộ ở client
     if (file.size > 10 * 1024 * 1024) {
       setErrorMessage("Dung lượng tệp vượt quá 10MB. Vui lòng chọn tệp nhỏ hơn.");
@@ -69,6 +78,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
     try {
       const formData = new FormData();
       formData.append("file", file);
+      formData.append("appId", appId);
 
       const result = await uploadFileAction(formData);
 
@@ -153,6 +163,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
             <Input
               id={id}
               type="file"
+              accept={ALLOWED_UPLOAD_EXTENSIONS.join(",")}
               disabled={isUploading}
               onChange={handleFileChange}
               className="h-10 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200 cursor-pointer"
