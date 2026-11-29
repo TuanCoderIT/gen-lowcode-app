@@ -148,7 +148,7 @@ model AppDataRecord {
 ### Chiến lược tối ưu hiệu năng JSONB:
 1. **PostgreSQL GIN Indexing (`JsonbOps`):** Cho phép truy vấn sâu vào bên trong các key của trường `data JSONB` với độ phức tạp $O(\log N)$ thay vì quét toàn bảng (Full Table Scan).
 2. **Composite B-Tree Index:** `[appId, entityName, createdAt(sort: Desc)]` phục vụ phân trang tức thì.
-3. **Server-Side Pagination:** Hàm `getRecords` trong `actions/runtimeActions.ts` hỗ trợ phân trang ở cấp độ Database:
+3. **Server-Side Pagination:** Hàm `getRecords` trong `server/actions/runtimeActions.ts` hỗ trợ phân trang ở cấp độ Database:
    ```ts
    const [records, total] = await Promise.all([
      prisma.appDataRecord.findMany({
@@ -166,12 +166,13 @@ model AppDataRecord {
 ## 3. AI Pipeline & Runtime Validation Engine
 
 ### 3.1. Ép cấu trúc đầu ra với `generateObject`
-Hệ thống sử dụng **Vercel AI SDK** kết hợp Google Gemini Flash (`gemini-3.5-flash` hoặc `gemini-2.5-flash`) thông qua phương thức `generateObject`:
+Hệ thống sử dụng **Vercel AI SDK** kết hợp Google Gemini Flash (`gemini-3.8-flash`) thông qua phương thức `generateObject`:
 
 ```ts
-// actions/aiActions.ts
+// server/actions/aiActions.ts
+const google = createGoogleGenerativeAI({ apiKey });
 const { object: appSpec } = await generateObject({
-  model: google("gemini-3.5-flash"),
+  model: google("gemini-3.8-flash"),
   schema: AppSpecSchema, // Zod Schema định nghĩa cấu trúc ứng dụng
   prompt: `You are an expert Enterprise Data Architect...`,
 });
@@ -180,41 +181,22 @@ const { object: appSpec } = await generateObject({
 ### 3.2. Dynamic Zod Builder (`lib/validation/buildRuntimeZod.ts`)
 Một thách thức lớn của kiến trúc Schema-driven là: **Làm sao để validate dữ liệu form khi cấu trúc trường không cố định lúc code?**
 
-Giải pháp là một compiler nhỏ chuyển đổi từ metadata `FieldSpec[]` sang `z.ZodObject` tại thời điểm chạy:
+Giải pháp là hàm `buildRuntimeZodSchema(fields: FieldSpec[])` chuyển đổi từ metadata `FieldSpec[]` sang `z.ZodObject` tại thời điểm chạy, đồng thời xử lý điều kiện `visibleWhen` qua `.superRefine(...)`:
 
 ```ts
 export function buildRuntimeZodSchema(fields: FieldSpec[]) {
   const shape: Record<string, z.ZodTypeAny> = {};
 
   for (const field of fields) {
-    let validator: z.ZodTypeAny;
-
-    switch (field.type) {
-      case "number":
-      case "currency":
-        validator = z.coerce.number();
-        break;
-      case "date":
-        validator = z.coerce.date();
-        break;
-      case "boolean":
-        validator = z.boolean();
-        break;
-      case "multiselect":
-        validator = z.array(z.string());
-        break;
-      default:
-        validator = z.string();
-    }
-
-    if (!field.required) {
-      validator = validator.optional().or(z.literal(""));
-    }
-
-    shape[field.name] = validator;
+    // Khớp theo field.component & field.dataType:
+    // string, number, currency, date, boolean, select, multiselect,
+    // phone, file, signature, location, vietqr, email...
+    shape[field.fieldName] = schema.describe(field.label);
   }
 
-  return z.object(shape);
+  return z.object(shape).superRefine((values, context) => {
+    // Kiểm tra required động khi field có visibleWhen thỏa mãn
+  });
 }
 ```
 Schema này được truyền trực tiếp vào `useForm({ resolver: zodResolver(runtimeSchema) })` của **React Hook Form**, bảo đảm form validation hoạt động mượt mà và chuẩn xác như code tĩnh.
@@ -257,53 +239,86 @@ sequenceDiagram
 
 ```
 d:/DATN/gen-lowcode-app/
-├── auth.ts                          # NextAuth v5 Configuration (Credentials & JWT)
-├── middleware.ts                    # Edge Router Guarding (Chặn /app/* chưa login)
+├── middleware.ts                    # Edge Router Guarding (Chặn /app/*, /admin/* chưa login)
 │
-├── actions/                         # Server Actions (Business Logic & AI Engine)
-│   ├── authActions.ts               # registerUserAction, logoutAction, getSession
-│   ├── memberActions.ts             # getAppMembers, inviteAppMember, updateRole, remove
-│   ├── aiActions.ts                 # generateApp, refineApp, generateMockData
-│   ├── runtimeActions.ts            # Generic JSONB CRUD (get, create, update, delete)
-│   ├── scenarioActions.ts           # 1-Click AI Demo Scenario Generator
-│   ├── insightActions.ts            # Phân tích dữ liệu tổng hợp (Narrative AI)
-│   ├── advisorActions.ts            # AI Schema Advisor
-│   └── uxAdvisorActions.ts          # AI Form UX Advisor
+├── server/                          # Server Layer (Actions, DB, Security, Services)
+│   ├── actions/                     # Next.js Server Actions (Business Logic & AI)
+│   │   ├── adminActions.ts          # Super Admin: Overview, Users, App Catalog, AI Usage
+│   │   ├── advisorActions.ts        # AI Schema Advisor
+│   │   ├── aiActions.ts             # generateApp, refineApp, generateMockData
+│   │   ├── authActions.ts           # registerUserAction, logoutAction
+│   │   ├── insightActions.ts        # Phân tích dữ liệu tổng hợp (Narrative AI)
+│   │   ├── memberActions.ts         # getAppMembers, inviteAppMember, updateRole, remove
+│   │   ├── requirementChatActions.ts# AI Business Analyst Co-pilot (hội thoại đa lượt)
+│   │   ├── runtimeActions.ts        # Generic JSONB CRUD (get, create, update, delete, bulk)
+│   │   ├── savedViewActions.ts      # Lưu bộ lọc & cấu hình Saved Views
+│   │   ├── scenarioActions.ts       # 1-Click AI Demo Scenario Generator
+│   │   ├── uxAdvisorActions.ts      # AI Form UX Advisor
+│   │   └── workflowActions.ts       # Cấu hình Workflow transitions
+│   ├── db/
+│   │   └── prisma.ts                # Prisma Client Singleton
+│   ├── security/
+│   │   ├── auth.ts                  # NextAuth v5 Configuration (Credentials & JWT)
+│   │   ├── rateLimiter.ts           # Rate Limiter cho Public Form
+│   │   └── rbac.ts                  # Server-Side Role Enforcement (requireAppRole)
+│   └── services/
+│       ├── logger.ts                # Audit Log service (__system_audit)
+│       └── triggerWebhook.ts        # Outbound Webhook non-blocking
 │
-├── lib/                             # Core Utilities & Schemas
+├── lib/                             # Pure Utilities, Schemas & Validators
 │   ├── schemas/
 │   │   └── appSpecSchema.ts         # Contract trung tâm: Định nghĩa toàn bộ AppSpec
 │   ├── validation/
 │   │   └── buildRuntimeZod.ts       # Runtime Schema Compiler từ Metadata sang Zod
-│   ├── security/
-│   │   ├── rbac.ts                  # Server-Side Role Enforcement (requireAppRole)
-│   │   └── rateLimiter.ts           # Token Bucket Rate Limiter cho Public Form
+│   ├── relations/
+│   │   └── relationUtils.ts         # Sanitize relation & sắp xếp thứ tự phụ thuộc entity
 │   ├── analytics/
 │   │   └── checkDataQuality.ts      # Pure Data Quality Analyzer
-│   ├── workflow/
-│   │   └── validateTransition.ts    # Bộ kiểm tra trạng thái chuyển bước (State Machine)
-│   └── prisma.ts                    # Prisma Client Singleton
+│   ├── templates/
+│   │   └── appTemplates.ts          # 7 AppSpec template chuẩn tiếng Việt
+│   ├── utils/
+│   │   ├── exportRecords.ts         # Export CSV/JSON phía client
+│   │   └── formatLocale.ts          # Định dạng tiền tệ, số, ngày theo locale
+│   └── workflow/
+│       └── validateTransition.ts    # Bộ kiểm tra trạng thái chuyển bước (State Machine)
 │
-├── components/dynamic/              # Dynamic UI Components Engine
-│   ├── AppClientView.tsx            # Orchestrator Client Shell chính của ứng dụng
-│   ├── UserProfileMenu.tsx          # Dropdown Profile Avatar & Đăng xuất trên Header
-│   ├── AppMembersModal.tsx          # Modal quản lý và phân quyền thành viên App
-│   ├── DynamicForm.tsx              # Form động React Hook Form + Runtime Zod
-│   ├── DynamicTable.tsx             # Bảng dữ liệu TanStack Table v8
-│   ├── DynamicKanban.tsx            # Bảng kéo-thả trạng thái @hello-pangea/dnd
-│   ├── DynamicDashboard.tsx         # Dashboard tự động tính KPI + Recharts
-│   ├── DataQualityCenter.tsx        # Giao diện giám sát & soát lỗi dữ liệu
-│   ├── AiNarrativePanel.tsx         # Panel hiển thị nhận định xu hướng từ AI
-│   ├── PublicFormClient.tsx         # Form công khai độc lập cho người ngoài
-│   └── ImportDataWizard.tsx         # Wizard đọc & kiểm duyệt file Excel trước khi nạp
+├── types/                           # TypeScript types dùng chung (appSpec, auth, index)
+│
+├── components/
+│   ├── admin/                       # UI cho Super Admin Portal (/admin)
+│   │   ├── SystemOverviewTab.tsx
+│   │   ├── UserManagementTab.tsx
+│   │   ├── AppCatalogTab.tsx
+│   │   └── UsageMonitoringTab.tsx
+│   └── dynamic/                     # Dynamic UI Components Engine
+│       ├── AppClientView.tsx        # Orchestrator Client Shell chính của ứng dụng
+│       ├── AiRequirementChatModal.tsx # Modal hội thoại AI Business Analyst Co-pilot
+│       ├── UserProfileMenu.tsx      # Dropdown Profile Avatar & Đăng xuất trên Header
+│       ├── AppMembersModal.tsx      # Modal quản lý và phân quyền thành viên App
+│       ├── DynamicForm.tsx          # Form động React Hook Form + Runtime Zod
+│       ├── DynamicTable.tsx         # Bảng dữ liệu TanStack Table v8
+│       ├── DynamicKanban.tsx        # Bảng kéo-thả trạng thái @hello-pangea/dnd
+│       ├── DynamicDashboard.tsx     # Dashboard tự động tính KPI + Recharts
+│       ├── DataQualityCenter.tsx    # Giao diện giám sát & soát lỗi dữ liệu
+│       ├── AiNarrativePanel.tsx     # Panel hiển thị nhận định xu hướng từ AI
+│       ├── PublicFormGuard.tsx      # Guard chống bot, hết hạn & duplicate cho Public Form
+│       ├── ShareModal.tsx           # Chia sẻ Link công khai, QR Code & mã Iframe
+│       ├── ImportDataWizard.tsx     # Wizard đọc & kiểm duyệt file Excel trước khi nạp
+│       └── fields/                  # Rich Field Components (SignaturePad, VietQRInput,
+│                                    # LocationPicker, RelationSelect, CurrencyInput, FileUpload...)
 │
 ├── app/                             # Next.js 15 App Router
 │   ├── page.tsx                     # Landing Page, Workspace Hub & Template Gallery
-│   ├── login/page.tsx               # Trang Đăng nhập (kèm 1-Click Demo Login)
+│   ├── login/page.tsx               # Trang Đăng nhập bằng Email & Mật khẩu
 │   ├── register/page.tsx            # Trang Đăng ký tài khoản Citizen Developer
 │   ├── app/[appId]/page.tsx         # Dynamic App Shell (SSR nạp Spec + Records + Role)
 │   ├── share/[appId]/page.tsx       # Public Form Route (Honeypot, Rate Limit, No-auth)
-│   └── embed/[appId]/page.tsx       # Route nhúng Iframe an toàn
+│   ├── embed/[appId]/page.tsx       # Route nhúng Iframe an toàn
+│   └── admin/                       # Super Admin Portal (SUPER_ADMIN only)
+│       ├── page.tsx                 # Tổng quan hệ thống
+│       ├── users/page.tsx           # Quản lý người dùng & PlatformRole
+│       ├── apps/page.tsx            # Danh mục ứng dụng toàn sàn & AppSpec Inspector
+│       └── usage/page.tsx           # Giám sát AI Usage, JSONB & Quota
 │
 ├── scripts/                         # Maintenance & Database Scripts
 │   ├── seedAuth.ts                  # Seed tài khoản Super Admin & Citizen Dev mẫu
@@ -346,9 +361,10 @@ Nhiều hệ thống gặp sự cố khi để AI tự viết SQL query (nguy c�
 
 ### 6.4. Relation & Foreign Key giả lập trên JSONB
 Mặc dù dùng schema phẳng JSONB, GenLCDP vẫn hỗ trợ liên kết dữ liệu giữa các Entity:
-* Khi một trường có cấu hình `relation: { targetEntity: "customers", targetField: "id", displayField: "name" }`.
-* Component `RelationSelect.tsx` sẽ truy vấn các bản ghi của entity `customers` từ bảng `app_data_records`.
-* Giá trị lưu trong bản ghi hiện tại là ID của bản ghi đích, nhưng trên bảng dữ liệu (Table) sẽ tự động Lookup và hiển thị trường `name`.
+* Khi một trường có cấu hình `relation: { targetEntity: "customers", displayField: "name" }`.
+* `lib/relations/relationUtils.ts` giúp làm sạch relation không hợp lệ và sắp xếp thứ tự phụ thuộc giữa các entity khi sinh mock data.
+* Component `RelationSelect.tsx` truy vấn các bản ghi của entity đích từ bảng `app_data_records`.
+* Giá trị lưu trong bản ghi hiện tại là ID của bản ghi đích, nhưng trên bảng dữ liệu (Table) sẽ tự động Lookup và hiển thị trường `displayField`.
 
 ### 6.5. Batch Excel Import & Zod Runtime Verification
 Module `ImportDataWizard.tsx` giải quyết bài toán nhập dữ liệu bẩn:
@@ -375,10 +391,10 @@ Module `ImportDataWizard.tsx` giải quyết bài toán nhập dữ liệu bẩn
 └────────────────────────────────┴───────────────────────────────────────┘
 ```
 
-1. **Phiên đăng nhập JWT an toàn qua HttpOnly Cookie (`auth.ts`):**
+1. **Phiên đăng nhập JWT an toàn qua HttpOnly Cookie (`server/security/auth.ts`):**
    - Sử dụng `next-auth@5.0.0-beta.32` với Credentials Provider và mã hóa mật khẩu `bcryptjs`.
    - Token JWT lưu trữ `id` và `platformRole` của người dùng, được bảo vệ bằng `AUTH_SECRET`.
-2. **Kiểm tra quyền hạn máy chủ (`lib/security/rbac.ts`):**
+2. **Kiểm tra quyền hạn máy chủ (`server/security/rbac.ts`):**
    - Tuyệt đối không kiểm tra quyền ở Client vì dễ bị giả mạo qua DevTools.
    - Hàm `requireAppRole(appId, minimumRole)` tính toán trọng số:
      $$\text{OWNER (4)} > \text{ADMIN (3)} > \text{EDITOR (2)} > \text{VIEWER (1)}$$
@@ -404,9 +420,10 @@ pnpm install
 
 # 3. Cấu hình biến môi trường trong file .env
 # DATABASE_URL="postgresql://user:password@localhost:6543/postgres?pgbouncer=true"
+# DIRECT_URL="postgresql://user:password@localhost:5432/postgres"
 # AUTH_SECRET="your-32-byte-random-secret"
 # AUTH_TRUST_HOST=true
-# GEMINI_API_KEY="your-google-ai-studio-api-key"
+# GOOGLE_GENERATIVE_AI_API_KEY="your-google-ai-studio-api-key"
 
 # 4. Sinh Prisma Client & Đồng bộ CSDL
 pnpm prisma generate
@@ -429,17 +446,19 @@ pnpm dev
 
 1. **Bước 1 (Contract):** Mở `lib/schemas/appSpecSchema.ts`:
    - Thêm `"color"` vào `FieldTypeSchema = z.enum([...])`.
-   - Thêm `"ColorPicker"` vào `ComponentTypeSchema = z.enum([...])`.
+   - Thêm `"ColorPicker"` vào `FieldSchema.shape.component` (`z.enum([...])`).
 2. **Bước 2 (Runtime Validator):** Mở `lib/validation/buildRuntimeZod.ts`:
    - Bổ sung nhánh validate regex mã màu hex:
      ```ts
-     case "color":
-       validator = z.string().regex(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i, "Mã màu không hợp lệ");
-       break;
+     } else if (runtimeField.component === "ColorPicker" || runtimeField.dataType === "color") {
+       schema = makeOptional(
+         z.string().regex(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i, "Mã màu không hợp lệ"),
+         runtimeField
+       );
      ```
 3. **Bước 3 (UI Component):** Tạo component hiển thị trong `components/dynamic/fields/ColorPickerField.tsx`.
 4. **Bước 4 (Form Mapping):** Mở `components/dynamic/DynamicForm.tsx`, thêm nhánh render component mới theo `field.component`.
-5. **Bước 5 (System Prompt):** Bổ sung hướng dẫn vào Prompt trong `actions/aiActions.ts` để AI nhận diện khi nào người dùng cần dùng kiểu `color`.
+5. **Bước 5 (System Prompt):** Bổ sung hướng dẫn vào Prompt trong `server/actions/aiActions.ts` (và `server/actions/requirementChatActions.ts` nếu cần) để AI nhận diện khi nào người dùng cần dùng kiểu `color`.
 6. **Bước 6 (Verification):** Chạy `pnpm tsc --noEmit` để đảm bảo 100% Type-safety.
 
 ---

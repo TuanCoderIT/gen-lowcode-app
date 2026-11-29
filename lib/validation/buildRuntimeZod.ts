@@ -158,6 +158,45 @@ function buildFileSchema(field: FieldSpec) {
   return makeOptional(schema, field);
 }
 
+function buildSignatureSchema(field: FieldSpec) {
+  const schema = z.string().refine(
+    (value) => {
+      if (!value.trim()) return !field.required;
+      return value.startsWith("data:image/");
+    },
+    `${field.label} cần là chữ ký hợp lệ`
+  );
+  return makeOptional(field.required ? schema.min(1, `${field.label} là bắt buộc`) : schema, field);
+}
+
+const LocationObjectSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  address: z.string().optional(),
+});
+
+function buildLocationSchema(field: FieldSpec) {
+  const schema = z.union([
+    LocationObjectSchema,
+    z.string().refine(
+      (value) => {
+        if (!value.trim()) return !field.required;
+        return true;
+      },
+      `${field.label} là bắt buộc`
+    ),
+  ]);
+  return makeOptional(schema, field);
+}
+
+function buildVietQRSchema(field: FieldSpec) {
+  const schema = z.union([
+    z.string(),
+    z.record(z.string(), z.unknown()),
+  ]);
+  return makeOptional(schema, field);
+}
+
 /** Dựng schema Zod runtime từ metadata FieldSpec của ứng dụng. */
 export function buildRuntimeZodSchema(fields: FieldSpec[]) {
   const shape: Record<string, z.ZodTypeAny> = {};
@@ -216,6 +255,21 @@ export function buildRuntimeZodSchema(fields: FieldSpec[]) {
       runtimeField.dataType === "file"
     ) {
       schema = buildFileSchema(runtimeField);
+    } else if (
+      runtimeField.component === "SignaturePad" ||
+      runtimeField.dataType === "signature"
+    ) {
+      schema = buildSignatureSchema(runtimeField);
+    } else if (
+      runtimeField.component === "LocationPicker" ||
+      runtimeField.dataType === "location"
+    ) {
+      schema = buildLocationSchema(runtimeField);
+    } else if (
+      runtimeField.component === "VietQRInput" ||
+      runtimeField.dataType === "vietqr"
+    ) {
+      schema = buildVietQRSchema(runtimeField);
     } else if (runtimeField.component === "EmailInput") {
       const emailSchema = applyStringValidation(
         z.string().email(`${runtimeField.label} không đúng định dạng email`),

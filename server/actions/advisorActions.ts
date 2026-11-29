@@ -38,8 +38,10 @@ export async function generateSchemaAdviceAction(
     const google = getGoogleAI();
 
     const { object } = await generateObject({
-      model: google("gemini-3.5-flash"),
+      model: google("gemini-3.5-flash-lite"),
       schema: SchemaAdviceSchema,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(60_000),
       prompt: `Bạn là cố vấn thiết kế schema cho ứng dụng quản trị "${parsedSpec.appName}".
 
 Hãy xem Application Specification hiện tại dưới đây và đề xuất các cải tiến có thể áp dụng an toàn.

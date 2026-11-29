@@ -30,6 +30,8 @@ import {
 interface AuditLogDrawerProps {
   appId: string;
   trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const ACTION_CONFIGS: Record<
@@ -70,8 +72,11 @@ const ACTION_CONFIGS: Record<
 export const AuditLogDrawer: React.FC<AuditLogDrawerProps> = ({
   appId,
   trigger,
+  open: controlledOpen,
+  onOpenChange: setControlledOpen,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -85,9 +90,10 @@ export const AuditLogDrawer: React.FC<AuditLogDrawerProps> = ({
     });
   };
 
-  const handleOpen = (open: boolean) => {
-    setIsOpen(open);
-    if (open) {
+  const handleOpen = (nextOpen: boolean) => {
+    if (setControlledOpen) setControlledOpen(nextOpen);
+    else setInternalOpen(nextOpen);
+    if (nextOpen) {
       fetchLogs();
     }
   };
@@ -98,19 +104,21 @@ export const AuditLogDrawer: React.FC<AuditLogDrawerProps> = ({
 
   return (
     <>
-      {trigger ? (
-        <span onClick={() => handleOpen(true)}>{trigger}</span>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => handleOpen(true)}
-          className="h-8 border-slate-200/80 text-xs shadow-none dark:border-slate-700"
-          title="Xem nhật ký thao tác và kiểm toán hệ thống"
-        >
-          <History className="h-3.5 w-3.5 mr-1" />
-          Nhật ký hoạt động
-        </Button>
+      {trigger !== null && (
+        trigger ? (
+          <span onClick={() => handleOpen(true)}>{trigger}</span>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleOpen(true)}
+            className="h-8 border-slate-200/80 text-xs shadow-none dark:border-slate-700"
+            title="Xem nhật ký thao tác và kiểm toán hệ thống"
+          >
+            <History className="h-3.5 w-3.5 mr-1" />
+            Nhật ký hoạt động
+          </Button>
+        )
       )}
 
       <Dialog open={isOpen} onOpenChange={handleOpen}>

@@ -12,6 +12,9 @@ export const FieldTypeSchema = z.enum([
   "rating",
   "address",
   "file",
+  "signature",
+  "vietqr",
+  "location",
 ]);
 
 export const FieldSchema = z.object({
@@ -35,6 +38,9 @@ export const FieldSchema = z.object({
     "Rating",
     "AddressInput",
     "FileUpload",
+    "SignaturePad",
+    "VietQRInput",
+    "LocationPicker",
   ]),
   required: z.boolean().default(false),
   placeholder: z.string().optional(),
@@ -63,10 +69,21 @@ export const FieldSchema = z.object({
     .optional(),
   relation: z
     .object({
-      targetEntity: z.string().min(1),
-      displayField: z.string().min(1),
+      targetEntity: z.string(),
+      displayField: z.string(),
     })
-    .optional(),
+    .optional()
+    .describe("Only set when this field is a foreign-key lookup to another entity; otherwise omit completely."),
+  vietqrConfig: z
+    .object({
+      bankId: z.string().optional(),
+      accountNo: z.string().optional(),
+      accountName: z.string().optional(),
+      amountField: z.string().optional(),
+      descriptionField: z.string().optional(),
+    })
+    .optional()
+    .describe("Optional VietQR configuration when component is VietQRInput; otherwise omit."),
 });
 
 export const EntitySchema = z.object({

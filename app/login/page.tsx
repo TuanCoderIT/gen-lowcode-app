@@ -11,9 +11,7 @@ import {
   KeyRound,
   Loader2,
   Mail,
-  ShieldCheck,
   Sparkles,
-  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,32 +53,6 @@ export default function LoginPage() {
     });
   };
 
-  const handleQuickLogin = (demoEmail: string, demoPass: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setError(null);
-
-    startTransition(async () => {
-      try {
-        const res = await signIn("credentials", {
-          email: demoEmail,
-          password: demoPass,
-          redirect: false,
-        });
-
-        if (res?.error) {
-          setError("Không thể đăng nhập tài khoản mẫu. Vui lòng kiểm tra lại seed data.");
-          return;
-        }
-
-        router.push("/");
-        router.refresh();
-      } catch {
-        setError("Lỗi đăng nhập nhanh.");
-      }
-    });
-  };
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 dark:bg-slate-950">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
@@ -109,46 +81,6 @@ export default function LoginPage() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 shadow-sm border border-slate-200/80 rounded-2xl sm:px-10 dark:bg-slate-900 dark:border-slate-800">
-          {/* Quick Login Bar for Demo */}
-          <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 dark:border-blue-900/50 dark:bg-blue-950/20">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-900 dark:text-blue-200">
-              <Zap className="h-4 w-4 text-amber-500 fill-amber-500" />
-              Đăng nhập nhanh 1-Click (Dành cho Demo):
-            </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin("admin@genlcdp.dev", "Admin@123456")}
-                disabled={isPending}
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-purple-200 bg-white py-2 px-2 text-[11px] font-semibold text-purple-700 shadow-2xs hover:bg-purple-50 transition dark:border-purple-800 dark:bg-slate-800 dark:text-purple-300 dark:hover:bg-purple-950/50"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Super Admin
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickLogin("user@genlcdp.dev", "User@123456")}
-                disabled={isPending}
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-white py-2 px-2 text-[11px] font-semibold text-blue-700 shadow-2xs hover:bg-blue-50 transition dark:border-blue-800 dark:bg-slate-800 dark:text-blue-300 dark:hover:bg-blue-950/50"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Citizen Dev
-              </button>
-            </div>
-          </div>
-
-          <div className="relative mb-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200 dark:border-slate-800" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-white px-2 text-slate-400 dark:bg-slate-900">
-                Hoặc đăng nhập bằng email
-              </span>
-            </div>
-          </div>
-
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <Label htmlFor="email" className="text-xs font-medium text-slate-700 dark:text-slate-300">

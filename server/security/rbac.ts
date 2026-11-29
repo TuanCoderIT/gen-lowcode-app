@@ -108,3 +108,22 @@ export async function requireAppRole(
   };
 }
 
+/**
+ * Ràng buộc nghiêm ngặt chỉ dành riêng cho SUPER_ADMIN.
+ * Ném ngoại lệ ngay lập tức nếu chưa đăng nhập hoặc không phải Quản trị viên hệ thống.
+ */
+export async function requireSuperAdmin() {
+  const session = await auth();
+  if (!session?.user?.id) {
+    throw new Error("Yêu cầu đăng nhập để truy cập khu vực quản trị.");
+  }
+
+  const platformRole = (session.user as { platformRole?: string })?.platformRole;
+  if (platformRole !== "SUPER_ADMIN") {
+    throw new Error("Từ chối truy cập: Chỉ Quản trị viên Hệ thống (SUPER_ADMIN) mới có quyền.");
+  }
+
+  return session.user;
+}
+
+

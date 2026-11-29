@@ -18,6 +18,7 @@ import {
   RecordItem,
 } from "@/server/actions/runtimeActions";
 import {
+  generateAllMockDataAction,
   generateMockDataAction,
   refineAppAction,
 } from "@/server/actions/aiActions";
@@ -37,7 +38,6 @@ import { AuditLogDrawer } from "@/components/dynamic/AuditLogDrawer";
 import { ImportDataWizard } from "@/components/dynamic/ImportDataWizard";
 import { NotificationBell } from "@/components/dynamic/NotificationBell";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -55,9 +55,16 @@ import {
   CheckCircle2,
   AlertCircle,
   Shield,
+  ChevronDown,
+  History,
+  Users,
+  Lightbulb,
+  Trash2,
 } from "lucide-react";
 import { UserProfileMenu } from "@/components/dynamic/UserProfileMenu";
 import { AppMembersModal } from "@/components/dynamic/AppMembersModal";
+import { DeleteAppDialog } from "@/components/dynamic/DeleteAppButton";
+import { AppCopilotDock } from "@/components/dynamic/AppCopilotDock";
 
 interface AppClientViewProps {
   appId: string;
@@ -175,7 +182,6 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
   );
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<TableRecord | null>(null);
-  const [refinePrompt, setRefinePrompt] = useState("");
   const [refineMessage, setRefineMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -195,6 +201,13 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
   );
 
   const [isPending, startTransition] = useTransition();
+
+  const [isToolsDropdownOpen, setIsToolsDropdownOpen] = useState(false);
+  const [isSchemaAdvisorOpen, setIsSchemaAdvisorOpen] = useState(false);
+  const [isFormUxAdvisorOpen, setIsFormUxAdvisorOpen] = useState(false);
+  const [isAuditLogOpen, setIsAuditLogOpen] = useState(false);
+  const [isMembersOpen, setIsMembersOpen] = useState(false);
+  const [isDeleteAppOpen, setIsDeleteAppOpen] = useState(false);
 
   const currentEntity: EntitySpec | undefined =
     visibleEntities[selectedEntityIndex] || visibleEntities[0];
@@ -385,7 +398,6 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
           type: "success",
           text: "Đã cập nhật cấu trúc ứng dụng thành công! Đang tải lại...",
         });
-        setRefinePrompt("");
         setTimeout(() => {
           window.location.reload();
         }, 1200);
@@ -398,8 +410,6 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
     });
   };
 
-  const handleRefine = () => handleRefinePrompt(refinePrompt);
-
   const handleGenerateMockData = () => {
     if (!currentEntity || isViewer) return;
 
@@ -411,14 +421,41 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
       const res = await generateMockDataAction(appId, entityName, 5);
       if (res.success) {
         await refreshRecords(entityName);
+        const seededLabel =
+          res.seededEntities && res.seededEntities.length > 1
+            ? ` (bao gồm bảng liên kết: ${res.seededEntities.join(", ")})`
+            : "";
         setMockDataMessage({
           type: "success",
-          text: `Đã sinh ${res.count ?? 5} dữ liệu mẫu cho ${entityDisplayName}.`,
+          text: `Đã sinh ${res.count ?? 5} dữ liệu mẫu cho ${entityDisplayName}${seededLabel}.`,
         });
       } else {
         setMockDataMessage({
           type: "error",
           text: res.error || "Không thể sinh dữ liệu mẫu",
+        });
+      }
+    });
+  };
+
+  const handleGenerateAllMockData = () => {
+    if (isViewer || appSpec.entities.length === 0) return;
+    setMockDataMessage(null);
+
+    startTransition(async () => {
+      const res = await generateAllMockDataAction(appId, 5);
+      if (res.success) {
+        if (currentEntity) {
+          await refreshRecords(currentEntity.entityName);
+        }
+        setMockDataMessage({
+          type: "success",
+          text: `Đã sinh đồng bộ ${res.count ?? 0} bản ghi liên kết cho ${res.seededEntities?.length ?? appSpec.entities.length} bảng.`,
+        });
+      } else {
+        setMockDataMessage({
+          type: "error",
+          text: res.error || "Không thể sinh dữ liệu mẫu toàn bộ bảng",
         });
       }
     });
@@ -434,134 +471,298 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
         onRoleChange={setCurrentRole}
       />
 
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-0 sm:h-16 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center justify-between w-full sm:w-auto">
-            <div className="flex items-center space-x-3">
-              <Link
-                href="/"
-                className={`inline-flex items-center text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 ${themeTokens.accentText}`}
-              >
-                <ArrowLeft className="h-4 w-4 mr-1" />
-                Trang chủ
-              </Link>
-              <span className="text-slate-300 dark:text-slate-700">|</span>
-              <div className="flex items-center space-x-2">
-                <span
-                  className={`p-1.5 rounded-lg ${themeTokens.accentSoft} ${themeTokens.accentText}`}
-                >
-                  <Layers className="h-4 w-4" />
-                </span>
-                <div>
-                  <h1 className="text-base font-bold leading-none text-slate-900 dark:text-slate-100">
-                    {appSpec.appName}
-                  </h1>
-                  <span className="font-mono text-xs text-slate-400">
-                    {appSpec.appId} (v{appSpec.version})
-                  </span>
-                </div>
-              </div>
-            </div>
+      {/* Hidden / Controlled instances for Drawer & Modals */}
+      <AuditLogDrawer
+        appId={appId}
+        open={isAuditLogOpen}
+        onOpenChange={setIsAuditLogOpen}
+        trigger={null}
+      />
+      <AppMembersModal
+        appId={appId}
+        canManage={isAdmin}
+        open={isMembersOpen}
+        onOpenChange={setIsMembersOpen}
+        trigger={null}
+      />
+      {appRole === "OWNER" && (
+        <DeleteAppDialog
+          appId={appId}
+          appName={appSpec.appName}
+          open={isDeleteAppOpen}
+          onOpenChange={setIsDeleteAppOpen}
+          redirectOnSuccess="/"
+        />
+      )}
+      {isAdmin && (
+        <>
+          <SchemaAdvisorDrawer
+            appSpec={appSpec}
+            onApply={handleRefinePrompt}
+            open={isSchemaAdvisorOpen}
+            onOpenChange={setIsSchemaAdvisorOpen}
+            trigger={null}
+          />
+          <FormUxAdvisorModal
+            appSpec={appSpec}
+            onApply={handleRefinePrompt}
+            open={isFormUxAdvisorOpen}
+            onOpenChange={setIsFormUxAdvisorOpen}
+            trigger={null}
+          />
+        </>
+      )}
 
-            {/* Notification Bell right on title row for mobile */}
-            <div className="sm:hidden">
-              <NotificationBell appId={appId} />
+      {/* Top Navigation Bar */}
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          {/* Cụm Bên Trái: Nhận diện App (Chống bóp méo, chống ngắt dòng) */}
+          <div className="flex items-center space-x-3 shrink-0 min-w-0">
+            <Link
+              href="/"
+              className={`inline-flex items-center text-sm font-semibold text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 whitespace-nowrap shrink-0 ${themeTokens.accentText}`}
+            >
+              <ArrowLeft className="h-4 w-4 mr-1.5 shrink-0" />
+              <span>Trang chủ</span>
+            </Link>
+            <span className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
+            <div className="flex items-center space-x-2.5 min-w-0">
+              <span
+                className={`p-1.5 rounded-lg shrink-0 ${themeTokens.accentSoft} ${themeTokens.accentText}`}
+              >
+                <Layers className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base font-bold leading-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate max-w-[150px] sm:max-w-xs md:max-w-sm">
+                  {appSpec.appName}
+                </h1>
+                <span className="font-mono text-[11px] text-slate-400 block truncate">
+                  {appSpec.appId} (v{appSpec.version})
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-start sm:justify-end gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowJsonSpec(!showJsonSpec)}
-              className="h-8 border-slate-200/80 text-xs shadow-none dark:border-slate-700"
-            >
-              <Code className="h-3.5 w-3.5 mr-1" />
-              <span className="hidden sm:inline">
-                {showJsonSpec ? "Ẩn schema" : "Xem schema JSON"}
-              </span>
-              <span className="sm:hidden">
-                {showJsonSpec ? "Ẩn" : "Schema"}
-              </span>
-            </Button>
+          {/* Cụm Bên Phải: Menu Tiện ích & Nút Thao tác Chính */}
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            {/* 1. Dropdown Menu: Tiện ích & AI */}
+            <div className="relative">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsToolsDropdownOpen(!isToolsDropdownOpen)}
+                className="h-8 gap-1.5 text-xs font-semibold border-purple-200/80 bg-purple-50/60 text-purple-700 hover:bg-purple-100 hover:text-purple-800 dark:border-purple-800/60 dark:bg-purple-950/40 dark:text-purple-300 dark:hover:bg-purple-900/50 shadow-2xs whitespace-nowrap"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                <span className="hidden sm:inline">Tiện ích & AI</span>
+                <span className="sm:hidden">Tiện ích</span>
+                <ChevronDown
+                  className={`h-3 w-3 opacity-60 transition-transform duration-200 ${
+                    isToolsDropdownOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </Button>
 
-            {/* Notification Bell on desktop */}
-            <div className="hidden sm:block">
-              <NotificationBell appId={appId} />
+              {isToolsDropdownOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsToolsDropdownOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900 z-50 animate-in fade-in-0 zoom-in-95 divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    {/* Nhóm 1: AI & Cố vấn Schema (Dành cho Admin) */}
+                    {isAdmin && (
+                      <div className="py-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsToolsDropdownOpen(false);
+                            setIsSchemaAdvisorOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-purple-50 hover:text-purple-700 dark:text-slate-300 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 transition"
+                        >
+                          <Lightbulb className="h-4 w-4 text-amber-500 shrink-0" />
+                          <div>
+                            <p className="font-semibold">Cố vấn Schema</p>
+                            <p className="text-[10px] text-slate-400">AI tối ưu cấu trúc dữ liệu</p>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsToolsDropdownOpen(false);
+                            setIsFormUxAdvisorOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-purple-50 hover:text-purple-700 dark:text-slate-300 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 transition"
+                        >
+                          <Sparkles className="h-4 w-4 text-purple-600 shrink-0" />
+                          <div>
+                            <p className="font-semibold">Tối ưu UX Form</p>
+                            <p className="text-[10px] text-slate-400">AI tối ưu thứ tự & layout nhập liệu</p>
+                          </div>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Nhóm 2: Sinh dữ liệu mẫu & Xem Schema */}
+                    <div className="py-1">
+                      {!isViewer && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isPending || !currentEntity}
+                            onClick={() => {
+                              setIsToolsDropdownOpen(false);
+                              handleGenerateMockData();
+                            }}
+                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 transition disabled:opacity-50"
+                          >
+                            {isPending ? (
+                              <Loader2 className="h-4 w-4 text-purple-600 animate-spin shrink-0" />
+                            ) : (
+                              <span className="text-sm shrink-0">🎲</span>
+                            )}
+                            <div>
+                              <p className="font-semibold">Sinh 5 dữ liệu mẫu</p>
+                              <p className="text-[10px] text-slate-400">Tự sinh bảng cha nếu thiếu</p>
+                            </div>
+                          </button>
+                          {appSpec.entities.length > 1 && (
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() => {
+                                setIsToolsDropdownOpen(false);
+                                handleGenerateAllMockData();
+                              }}
+                              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 transition disabled:opacity-50"
+                            >
+                              {isPending ? (
+                                <Loader2 className="h-4 w-4 text-emerald-600 animate-spin shrink-0" />
+                              ) : (
+                                <span className="text-sm shrink-0">🔗</span>
+                              )}
+                              <div>
+                                <p className="font-semibold">Sinh dữ liệu toàn bộ bảng</p>
+                                <p className="text-[10px] text-slate-400">Đồng bộ khóa ngoại các bảng</p>
+                              </div>
+                            </button>
+                          )}
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsToolsDropdownOpen(false);
+                          setShowJsonSpec(!showJsonSpec);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 transition"
+                      >
+                        <Code className="h-4 w-4 text-slate-500 shrink-0" />
+                        <div>
+                          <p className="font-semibold">
+                            {showJsonSpec ? "Ẩn Schema JSON" : "Xem Schema JSON"}
+                          </p>
+                          <p className="text-[10px] text-slate-400">Kiểm tra cấu hình metadata</p>
+                        </div>
+                      </button>
+                    </div>
+
+                    {/* Nhóm 3: Thành viên & Nhật ký */}
+                    <div className="py-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsToolsDropdownOpen(false);
+                          setIsMembersOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 transition"
+                      >
+                        <Users className="h-4 w-4 text-blue-600 shrink-0" />
+                        <div>
+                          <p className="font-semibold">Thành viên & Phân quyền</p>
+                          <p className="text-[10px] text-slate-400">Mời và quản lý vai trò app</p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsToolsDropdownOpen(false);
+                          setIsAuditLogOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 transition"
+                      >
+                        <History className="h-4 w-4 text-slate-500 shrink-0" />
+                        <div>
+                          <p className="font-semibold">Nhật ký hoạt động</p>
+                          <p className="text-[10px] text-slate-400">Lịch sử audit trail</p>
+                        </div>
+                      </button>
+
+                      {appRole === "OWNER" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsToolsDropdownOpen(false);
+                            setIsDeleteAppOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 transition border-t border-slate-100 dark:border-slate-800 mt-1 pt-2.5"
+                        >
+                          <Trash2 className="h-4 w-4 shrink-0" />
+                          <div>
+                            <p className="font-semibold">Xóa ứng dụng</p>
+                            <p className="text-[10px] text-rose-400">Xóa vĩnh viễn app & dữ liệu</p>
+                          </div>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
-            <AuditLogDrawer appId={appId} />
-            <AppMembersModal appId={appId} canManage={isAdmin} />
-
-            {isAdmin && (
-              <>
-                <SchemaAdvisorDrawer
-                  appSpec={appSpec}
-                  onApply={handleRefinePrompt}
-                />
-                <FormUxAdvisorModal
-                  appSpec={appSpec}
-                  onApply={handleRefinePrompt}
-                />
-              </>
+            {/* 2. Nhập Excel/CSV (nếu có currentEntity và !isViewer) */}
+            {!isViewer && currentEntity && (
+              <ImportDataWizard
+                appId={appId}
+                entity={currentEntity}
+                currentRole={currentRole}
+                onSuccess={() => {
+                  if (currentEntity) refreshRecords(currentEntity.entityName);
+                }}
+              />
             )}
 
+            {/* 3. Nút Thêm mới bản ghi */}
             {!isViewer && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleGenerateMockData}
-                  disabled={isPending || !currentEntity}
-                  className="h-8 border-slate-200/80 text-xs shadow-none dark:border-slate-700"
-                >
-                  {isPending ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                      <span className="hidden sm:inline">Đang sinh...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="hidden sm:inline">🎲 Sinh 5 dữ liệu mẫu</span>
-                      <span className="sm:hidden">🎲 Mẫu</span>
-                    </>
-                  )}
-                </Button>
-
-                {currentEntity && (
-                  <ImportDataWizard
-                    appId={appId}
-                    entity={currentEntity}
-                    currentRole={currentRole}
-                    onSuccess={() => {
-                      if (currentEntity) refreshRecords(currentEntity.entityName);
-                    }}
-                  />
-                )}
-
-                <Button
-                  onClick={() => setIsCreateOpen(true)}
-                  size="sm"
-                  className={`h-8 text-xs ${themeTokens.accentButton} text-white`}
-                >
-                  <Plus className="h-3.5 w-3.5 mr-1" />
-                  <span className="hidden sm:inline">Thêm mới bản ghi</span>
-                  <span className="sm:hidden">Thêm mới</span>
-                </Button>
-              </>
+              <Button
+                onClick={() => setIsCreateOpen(true)}
+                size="sm"
+                className={`h-8 text-xs font-semibold shadow-xs whitespace-nowrap ${themeTokens.accentButton} text-white`}
+              >
+                <Plus className="h-3.5 w-3.5 mr-1 shrink-0" />
+                <span className="hidden sm:inline">Thêm mới bản ghi</span>
+                <span className="sm:hidden">Thêm mới</span>
+              </Button>
             )}
 
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
+            {/* 4. Notification Bell */}
+            <NotificationBell appId={appId} />
+
+            {/* 5. Divider & User Profile */}
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block shrink-0" />
             <UserProfileMenu user={currentUser} />
           </div>
         </div>
       </header>
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
-        {/* App Description & AI Refine Box */}
-        <div className="space-y-3 sm:space-y-4 rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 space-y-4 sm:space-y-6">
+        {/* App Description & Role/Refine Status */}
+        <div className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -571,58 +772,23 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
             </div>
           </div>
 
-          {/* AI Refine Prompt Form (Only visible to Admin) */}
           {isAdmin ? (
-            <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
-              <label className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                <Sparkles className={`h-3.5 w-3.5 ${themeTokens.accentText}`} />
-                Yêu cầu AI cập nhật ứng dụng (Refine Prompt):
-              </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  placeholder='Ví dụ: "Thêm trường số điện thoại, ghi chú và địa chỉ nhân viên"...'
-                  value={refinePrompt}
-                  onChange={(e) => setRefinePrompt(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      handleRefine();
-                    }
-                  }}
-                  disabled={isPending}
-                  className="h-9 border-slate-200/80 text-sm shadow-none dark:border-slate-700"
-                />
-                <Button
-                  onClick={handleRefine}
-                  disabled={isPending || !refinePrompt.trim()}
-                  className={`h-9 whitespace-nowrap text-xs font-medium text-white ${themeTokens.accentButton}`}
-                >
-                  {isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                  )}
-                  {isPending ? "Đang xử lý..." : "Cập nhật với AI"}
-                </Button>
+            refineMessage && (
+              <div
+                className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
+                  refineMessage.type === "success"
+                    ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300 border border-green-200"
+                    : "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300 border border-red-200"
+                }`}
+              >
+                {refineMessage.type === "success" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                )}
+                <span>{refineMessage.text}</span>
               </div>
-
-              {refineMessage && (
-                <div
-                  className={`mt-2.5 p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                    refineMessage.type === "success"
-                      ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300 border border-green-200"
-                      : "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300 border border-red-200"
-                  }`}
-                >
-                  {refineMessage.type === "success" ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                  )}
-                  <span>{refineMessage.text}</span>
-                </div>
-              )}
-            </div>
+            )
           ) : (
             <div className="border-t border-slate-100 pt-2.5 dark:border-slate-800 flex items-center gap-1.5 text-xs text-slate-500 italic">
               <Shield className="h-3.5 w-3.5 text-slate-400" />
@@ -827,6 +993,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
             </DialogHeader>
             <DynamicForm
               appId={appId}
+              entities={appSpec.entities}
               workflow={workflow}
               fields={currentEntity.fields}
               onSubmit={handleCreate}
@@ -851,6 +1018,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
             </DialogHeader>
             <DynamicForm
               appId={appId}
+              entities={appSpec.entities}
               workflow={workflow}
               fields={currentEntity.fields}
               defaultValues={editingRecord}
@@ -860,6 +1028,17 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
             />
           </DialogContent>
         </Dialog>
+      )}
+
+      {isAdmin && (
+        <AppCopilotDock
+          appId={appId}
+          appName={appSpec.appName}
+          accentButtonClass={themeTokens.accentButton}
+          onApplyRefine={handleRefinePrompt}
+          isApplyingRefine={isPending}
+          refineMessage={refineMessage}
+        />
       )}
     </div>
   );

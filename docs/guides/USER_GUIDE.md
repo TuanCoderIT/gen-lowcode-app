@@ -9,7 +9,7 @@
 2. [GenLCDP giúp bạn giải quyết vấn đề gì?](#2-genlcdp-giúp-bạn-giải-quyết-vấn-đề-gì)
 3. [Tổng quan các tính năng nổi bật](#3-tổng-quan-các-tính-năng-nổi-bật)
 4. [Hướng dẫn thao tác từng bước (Từ A đến Z)](#4-hướng-dẫn-thao-tác-từng-bước-từ-a-đến-z)
-   - [Bước 0: Đăng ký & Đăng nhập hệ thống (Hỗ trợ Demo 1-Click)](#bước-0-đăng-ký--đăng-nhập-hệ-thống-hỗ-trợ-demo-1-click)
+   - [Bước 0: Đăng ký & Đăng nhập hệ thống](#bước-0-đăng-ký--đăng-nhập-hệ-thống)
    - [Bước 1: Khởi tạo ứng dụng & Xem trước Template](#bước-1-khởi-tạo-ứng-dụng--xem-trước-template)
    - [Bước 2: Nạp dữ liệu mẫu thử nghiệm (Mock Data)](#bước-2-nạp-dữ-liệu-mẫu-thử-nghiệm-mock-data)
    - [Bước 3: Khám phá các chế độ hiển thị (Table, Kanban, Dashboard)](#bước-3-khám-phá-các-chế-độ-hiển-thị)
@@ -48,21 +48,21 @@ Thay vì phải thuê đội ngũ lập trình viên tốn kém hàng tháng tr�
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        GENLCDP PLATFORM                                │
-├────────────────────────────────┬───────────────────────────────────────┤
+├───┬───────────────────────────────────────┤
 │ 🚀 KHỞI TẠO SIÊU TỐC           │ 📊 ĐA CHẾ ĐỘ HIỂN THỊ (VIEWS)         │
 │ • Prompt-to-App (AI Gemini)    │ • Dynamic Table (Tìm kiếm, Sắp xếp)   │
-│ • Thư viện 7 Mẫu Nghiệp vụ     │ • Kanban Board (Kéo-thả trạng thái)   │
-│ • Modal Xem trước Template     │ • Dashboard (KPIs, Biểu đồ thống kê)  │
+│ • AI BA Co-pilot (Tư vấn prompt)│ • Kanban Board (Kéo-thả trạng thái)   │
+│ • Thư viện 7 Mẫu Nghiệp vụ     │ • Dashboard (KPIs, Biểu đồ thống kê)  │
 ├────────────────────────────────┼───────────────────────────────────────┤
 │ 📝 NHẬP LIỆU THÔNG MINH        │ 🌐 KẾT NỐI & TÍCH HỢP NGOÀI           │
 │ • Trường nâng cao (Tiền, Sao,  │ • Public Form (Link công khai & QR)   │
-│   Ngày tháng, File đính kèm)   │ • Nhúng Iframe vào website khác       │
+│   Chữ ký, VietQR, Bản đồ GPS)  │ • Nhúng Iframe vào website khác       │
 │ • Điều kiện ẩn/hiện linh hoạt  │ • Import/Export Excel & CSV           │
 ├────────────────────────────────┼───────────────────────────────────────┤
-│ 🛡️ BẢO MẬT & PHÂN QUYỀN RBAC   │ 🧠 TRÍ TUỆ NHÂN TẠO TẬP TRUNG         │
+│ 🛡️ BẢO MẬT & QUẢN TRỊ          │ 🧠 TRÍ TUỆ NHÂN TẠO TẬP TRUNG         │
 │ • Xác thực NextAuth v5         │ • Data Quality Center (Soát lỗi)      │
 │ • Phân quyền Owner/Admin/Editor│ • AI Narrative Insights (Phân tích)   │
-│ • Lịch sử thao tác (Audit Log) │ • AI Schema & UX Advisor (Tối ưu app) │
+│ • Super Admin Portal (/admin)  │ • AI Schema & UX Advisor (Tối ưu app) │
 └────────────────────────────────┴───────────────────────────────────────┘
 ```
 
@@ -70,16 +70,15 @@ Thay vì phải thuê đội ngũ lập trình viên tốn kém hàng tháng tr�
 
 ## 4. Hướng dẫn thao tác từng bước (Từ A đến Z)
 
-### Bước 0: Đăng ký & Đăng nhập hệ thống (Hỗ trợ Demo 1-Click)
+### Bước 0: Đăng ký & Đăng nhập hệ thống
 
 Để bảo vệ ứng dụng nội bộ khỏi người lạ truy cập, hệ thống trang bị cơ chế xác thực tài khoản chuyên nghiệp:
 
-1. **Đăng nhập nhanh 1-Click (Dành cho Demo / Thử nghiệm):**
-   - Truy cập vào trang [Đăng nhập](/login).
-   - Bạn sẽ thấy khung **⚡ Đăng nhập nhanh 1-Click**:
-     * **Super Admin (`admin@genlcdp.dev`):** Tài khoản quản trị toàn sàn, toàn quyền với mọi ứng dụng.
-     * **Citizen Dev (`user@genlcdp.dev`):** Tài khoản người dùng doanh nghiệp tiêu chuẩn.
-   - Chỉ cần nhấp 1 nút là đăng nhập ngay lập tức, không cần gõ mật khẩu.
+1. **Đăng nhập bằng tài khoản:**
+   - Truy cập vào trang [Đăng nhập](/login), nhập Email và Mật khẩu rồi bấm **"Đăng nhập hệ thống"**.
+   - Các tài khoản mẫu (sau khi seed dữ liệu):
+     * **Super Admin:** `admin@genlcdp.dev` / `Admin@123456` — quản trị toàn sàn, có thể truy cập cổng **Super Admin (`/admin`)** để quản lý người dùng, toàn bộ ứng dụng và giám sát hạn mức AI.
+     * **Citizen Dev:** `user@genlcdp.dev` / `User@123456` — tài khoản người dùng doanh nghiệp tiêu chuẩn.
 2. **Đăng ký tài khoản mới:**
    - Bấm vào [Đăng ký](/register), nhập Họ tên, Email và Mật khẩu (tối thiểu 6 ký tự).
    - Hệ thống tự động tạo Avatar theo tên bạn và đăng nhập ngay vào trang chủ.
@@ -93,11 +92,13 @@ Thay vì phải thuê đội ngũ lập trình viên tốn kém hàng tháng tr�
 
 Bạn có 2 phương thức để tạo một ứng dụng quản lý mới:
 
-* **Cách 1: Nhập Prompt mô tả ý tưởng (Dùng AI)**
+* **Cách 1: Nhập Prompt mô tả ý tưởng hoặc Tư vấn cùng AI BA Co-pilot**
   1. Nhập nhu cầu của bạn vào khung văn bản lớn ở giữa màn hình.  
      *Ví dụ: "Hệ thống quản lý ứng viên tuyển dụng gồm họ tên, vị trí ứng tuyển, số điện thoại, mức lương đề xuất, ngày phỏng vấn, trạng thái (Chờ duyệt, Đạt, Trượt) và file CV".*
-  2. Bấm nút **"✨ Khởi tạo ứng dụng với AI"**.
-  3. Sau khoảng 3–5 giây, AI sẽ tự động phân tích nghiệp vụ, chọn bảng màu phù hợp và bạn sẽ trở thành **Chủ sở hữu (Owner)** của ứng dụng đó.
+  2. Bạn có 2 lựa chọn:
+     - **Tạo trực tiếp:** Bấm nút **"✨ Khởi tạo ứng dụng với AI"** (sau khoảng 3–5 giây, AI sẽ tự động phân tích nghiệp vụ, chọn bảng màu phù hợp và tạo app).
+     - **Tư vấn đa lượt (Khuyên dùng khi ý tưởng còn ngắn/mơ hồ):** Bấm **"💬 Tư vấn & Làm rõ cùng AI"** (hoặc hệ thống tự gợi ý mở khi prompt dưới 15 ký tự / 3 từ). AI đóng vai Business Analyst sẽ hỏi 2–3 câu ngắn kèm **gợi ý trả lời nhanh (Quick-reply)**, hiển thị **Thẻ Tóm tắt Thiết kế** rồi mới chốt khởi tạo app chính xác nhất.
+  3. Sau khi tạo xong, bạn tự động trở thành **Chủ sở hữu (Owner)** của ứng dụng đó.
 
 * **Cách 2: Chọn từ Thư viện mẫu có sẵn (Kèm tính năng Xem trước Preview)**
   1. Kéo xuống phần **"Thư viện Mẫu Nghiệp vụ Chuẩn"** (7 mẫu có sẵn: CRM Khách hàng, Tuyển dụng, Kho hàng, IT Helpdesk, Phòng khám, Khóa học, Sự kiện).
@@ -122,7 +123,7 @@ Hệ thống cung cấp thanh chuyển đổi chế độ xem tiện lợi ở g
 1. **📋 Chế độ Bảng (Dynamic Table):**
    - Xem toàn bộ danh sách bản ghi dưới dạng bảng tính trực quan.
    - Hỗ trợ **tìm kiếm nhanh**, **sắp xếp theo cột**, và **phân trang**.
-   - Bấm nút **"Thêm mới bản ghi"** để mở biểu mẫu nhập liệu.
+   - Bấm nút **"Thêm mới bản ghi"** để mở biểu mẫu nhập liệu (hỗ trợ đầy đủ trường nâng cao: Tiền tệ, Đánh giá sao, File đính kèm, **Ký tên điện tử**, **Mã chuyển khoản VietQR**, và **Ghim vị trí bản đồ GPS**).
    - Bấm vào biểu tượng **Sửa / Xóa** ở từng dòng để cập nhật dữ liệu.
 2. **📌 Chế độ Kanban (Kéo - Thả theo trạng thái):**
    - Ứng dụng tự động nhóm các thẻ công việc theo các cột trạng thái (ví dụ: *Mới tạo → Đang xử lý → Đã duyệt → Hoàn thành*).
@@ -171,6 +172,7 @@ Hệ thống cho phép bạn mời đồng nghiệp trong cơ quan/công ty vào
    - ✍️ **Biên tập viên (Editor):** Nhân viên thao tác — được Thêm, Sửa, Xóa bản ghi, kéo thả Kanban, Import Excel nhưng **không được sửa cấu hình app**.
    - 👁️ **Người xem (Viewer):** Chỉ được xem Bảng và Dashboard báo cáo, toàn bộ nút sửa/xóa đều bị khóa.
 3. **Mời thành viên mới:** Nhập Email của đồng nghiệp (ví dụ: `user@genlcdp.dev`) $\rightarrow$ Chọn vai trò $\rightarrow$ Bấm **"Mời vào App"**.
+4. **Cổng Quản trị Toàn sàn (`/admin` — dành riêng cho Super Admin):** Nếu đăng nhập bằng tài khoản `SUPER_ADMIN`, bạn có thể truy cập `/admin` để xem tổng quan hệ thống, quản lý tài khoản người dùng (`/admin/users`), kiểm tra JSON AppSpec hoặc dọn dẹp ứng dụng (`/admin/apps`), và theo dõi lượt gọi Gemini AI / dung lượng JSONB (`/admin/usage`).
 
 ---
 

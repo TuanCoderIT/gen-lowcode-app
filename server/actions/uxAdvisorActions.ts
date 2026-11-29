@@ -37,8 +37,10 @@ export async function generateFormUxAdviceAction(
     const parsedSpec = AppSpecSchema.parse(appSpec);
     const google = getGoogleAI();
     const { object: advice } = await generateObject({
-      model: google("gemini-3.5-flash"),
+      model: google("gemini-3.5-flash-lite"),
       schema: FormUxAdviceSchema,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(60_000),
       prompt: `Bạn là chuyên gia tối ưu trải nghiệm biểu mẫu cho ứng dụng quản trị "${parsedSpec.appName}".
 
 Phân tích AppSpec hiện tại dưới đây và đề xuất cách tổ chức form dễ hiểu, nhanh nhập và phù hợp nghiệp vụ.

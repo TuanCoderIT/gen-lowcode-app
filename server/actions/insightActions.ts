@@ -45,8 +45,10 @@ export async function generateNarrativeInsightAction(
 
     const google = getGoogleAI();
     const { object: insight } = await generateObject({
-      model: google("gemini-3.5-flash"),
+      model: google("gemini-3.5-flash-lite"),
       schema: NarrativeInsightSchema,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(60_000),
       prompt: `Bạn là chuyên gia phân tích dữ liệu cho ứng dụng quản trị "${appName}".
 
 Hãy viết nhận xét bằng tiếng Việt tự nhiên, ngắn gọn và có thể hành động dựa trên các số liệu tổng hợp bên dưới.

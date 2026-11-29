@@ -4,7 +4,7 @@ import React, { useTransition } from "react";
 import { useForm, Controller } from "react-hook-form";
 import type { Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FieldSpec, Workflow } from "@/lib/schemas/appSpecSchema";
+import { EntitySpec, FieldSpec, Workflow } from "@/lib/schemas/appSpecSchema";
 import { buildRuntimeZodSchema } from "@/lib/validation/buildRuntimeZod";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -33,9 +33,13 @@ import { PhoneInput } from "@/components/dynamic/fields/PhoneInput";
 import { Rating } from "@/components/dynamic/fields/Rating";
 import { TextareaField } from "@/components/dynamic/fields/TextareaField";
 import { RelationSelect } from "@/components/dynamic/fields/RelationSelect";
+import { SignaturePadField } from "@/components/dynamic/fields/SignaturePadField";
+import { VietQRInput } from "@/components/dynamic/fields/VietQRInput";
+import { LocationPicker } from "@/components/dynamic/fields/LocationPicker";
 
 interface DynamicFormProps {
   appId?: string;
+  entities?: EntitySpec[];
   workflow?: Workflow;
   fields: FieldSpec[];
   onSubmit: (data: Record<string, unknown>) => Promise<void> | void;
@@ -65,6 +69,7 @@ function getVisibleFields(
 
 export const DynamicForm: React.FC<DynamicFormProps> = ({
   appId,
+  entities,
   workflow,
   fields,
   onSubmit,
@@ -126,12 +131,22 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
             | string
             | undefined;
 
+          const isFullWidth =
+            field.component === "SignaturePad" ||
+            field.dataType === "signature" ||
+            field.component === "VietQRInput" ||
+            field.dataType === "vietqr" ||
+            field.component === "LocationPicker" ||
+            field.dataType === "location";
+
           return (
             <div
               key={field.fieldName}
               className={
                 field.component === "Checkbox"
                   ? "flex items-center space-x-2 pt-6"
+                  : isFullWidth
+                  ? "flex flex-col space-y-1.5 md:col-span-2"
                   : "flex flex-col space-y-1.5"
               }
             >
@@ -152,16 +167,24 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
                 <Controller
                   control={control}
                   name={field.fieldName}
-                  render={({ field: relationField }) => (
-                    <RelationSelect
-                      appId={appId || ""}
-                      targetEntity={field.relation!.targetEntity}
-                      displayField={field.relation!.displayField}
-                      value={relationField.value as string | undefined}
-                      onChange={relationField.onChange}
-                      disabled={loading || !appId}
-                    />
-                  )}
+                  render={({ field: relationField }) => {
+                    const targetEntitySpec = entities?.find(
+                      (item) => item.entityName === field.relation!.targetEntity
+                    );
+                    return (
+                      <RelationSelect
+                        appId={appId || ""}
+                        targetEntity={field.relation!.targetEntity}
+                        targetDisplayName={targetEntitySpec?.displayName}
+                        targetFields={targetEntitySpec?.fields}
+                        entities={entities}
+                        displayField={field.relation!.displayField}
+                        value={relationField.value as string | undefined}
+                        onChange={relationField.onChange}
+                        disabled={loading || !appId}
+                      />
+                    );
+                  }}
                 />
               ) : field.component === "Select" ? (
                 <Controller
@@ -321,6 +344,47 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
                       id={field.fieldName}
                       value={fileField.value}
                       onChange={fileField.onChange}
+                    />
+                  )}
+                />
+              ) : field.component === "SignaturePad" || field.dataType === "signature" ? (
+                <Controller
+                  control={control}
+                  name={field.fieldName}
+                  render={({ field: sigField }) => (
+                    <SignaturePadField
+                      id={field.fieldName}
+                      value={sigField.value}
+                      onChange={sigField.onChange}
+                      disabled={loading}
+                    />
+                  )}
+                />
+              ) : field.component === "VietQRInput" || field.dataType === "vietqr" ? (
+                <Controller
+                  control={control}
+                  name={field.fieldName}
+                  render={({ field: qrField }) => (
+                    <VietQRInput
+                      id={field.fieldName}
+                      field={field}
+                      value={qrField.value}
+                      watchedValues={watchedValues}
+                      onChange={qrField.onChange}
+                      disabled={loading}
+                    />
+                  )}
+                />
+              ) : field.component === "LocationPicker" || field.dataType === "location" ? (
+                <Controller
+                  control={control}
+                  name={field.fieldName}
+                  render={({ field: locField }) => (
+                    <LocationPicker
+                      id={field.fieldName}
+                      value={locField.value}
+                      onChange={locField.onChange}
+                      disabled={loading}
                     />
                   )}
                 />

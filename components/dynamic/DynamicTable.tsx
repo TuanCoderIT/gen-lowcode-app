@@ -100,11 +100,15 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
     }
   };
 
-  // Filter fields that should be displayed in table
-  const tableFields = useMemo(
-    () => fields.filter((f) => f.displayInTable !== false),
-    [fields]
-  );
+  // Filter fields that should be displayed in table (and deduplicate by fieldName)
+  const tableFields = useMemo(() => {
+    const seen = new Set<string>();
+    return fields.filter((f) => {
+      if (f.displayInTable === false || seen.has(f.fieldName)) return false;
+      seen.add(f.fieldName);
+      return true;
+    });
+  }, [fields]);
 
   const relationFields = useMemo(
     () => tableFields.filter((field) => field.relation),
@@ -218,6 +222,72 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
               </span>
             );
           }
+        }
+
+        // Format SignaturePad
+        if (field.component === "SignaturePad" || field.dataType === "signature") {
+          if (typeof value === "string" && value.startsWith("data:image/")) {
+            return (
+              <div className="flex items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={value}
+                  alt={field.label}
+                  className="h-8 w-20 rounded border border-slate-200 bg-white object-contain p-0.5"
+                />
+              </div>
+            );
+          }
+          return <span className="text-xs text-slate-400">Chưa ký</span>;
+        }
+
+        // Format LocationPicker
+        if (field.component === "LocationPicker" || field.dataType === "location") {
+          const loc =
+            typeof value === "object" && value !== null
+              ? (value as { lat?: number; lng?: number; address?: string })
+              : null;
+          if (loc && typeof loc.lat === "number" && typeof loc.lng === "number") {
+            const label = loc.address || `${loc.lat}, ${loc.lng}`;
+            return (
+              <a
+                href={`https://www.openstreetmap.org/?mlat=${loc.lat}&mlon=${loc.lng}#map=16/${loc.lat}/${loc.lng}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex max-w-[220px] truncate text-xs text-blue-600 hover:underline"
+                title={label}
+              >
+                📍 {label}
+              </a>
+            );
+          }
+          return <span className="max-w-[220px] truncate">{String(value)}</span>;
+        }
+
+        // Format VietQRInput
+        if (field.component === "VietQRInput" || field.dataType === "vietqr") {
+          const qr =
+            typeof value === "object" && value !== null
+              ? (value as { bankId?: string; accountNo?: string; amount?: number; qrUrl?: string })
+              : null;
+          if (qr && qr.bankId && qr.accountNo) {
+            const summary = `${qr.bankId} • ${qr.accountNo}${
+              qr.amount ? ` (${formatCurrency(qr.amount, locale)})` : ""
+            }`;
+            return qr.qrUrl ? (
+              <a
+                href={qr.qrUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:underline dark:bg-emerald-950/40 dark:text-emerald-300"
+              >
+                QR: {summary}
+              </a>
+            ) : (
+              <span className="text-xs font-medium">{summary}</span>
+            );
+          }
+          return <span className="text-xs text-slate-500">{String(value)}</span>;
         }
 
         // Format numbers

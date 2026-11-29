@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/server/db/prisma";
 import { auth } from "@/server/security/auth";
 import { AppSpec } from "@/lib/schemas/appSpecSchema";
+import { sanitizeAppSpecStructure } from "@/lib/relations/relationUtils";
 import { AppClientView } from "@/components/dynamic/AppClientView";
 import { RecordItem } from "@/server/actions/runtimeActions";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
@@ -58,7 +59,7 @@ export default async function DynamicAppPage({ params }: PageProps) {
     notFound();
   }
 
-  const appSpec = appRecord.spec as unknown as AppSpec;
+  const appSpec = sanitizeAppSpecStructure(appRecord.spec as unknown as AppSpec);
   const firstEntity = appSpec.entities[0];
 
   const session = await auth();

@@ -13,6 +13,8 @@
 | **Giai đoạn 4: Phân tích dữ liệu & Năng suất quản trị** | ✅ Hoàn thành | 100% | Data Quality, AI Insights, Saved Views/Export và Schema Advisor |
 | **Giai đoạn Mở rộng (P0 - P1 - P2): Toàn diện nền tảng** | ✅ Hoàn thành | 100% | Template Preview, Audit Trail, Import Excel/CSV, Webhook, PWA Mobile |
 | **Giai đoạn Triển khai Production Auth & Multi-tier RBAC** | ✅ Hoàn thành | 100% | NextAuth v5, CSDL User/AppMember, Server-side RBAC, UI Login/Register, Route Guarding |
+| **Giai đoạn Mở rộng: Super Admin Portal & Platform Control Plane (`/admin`)** | ✅ Hoàn thành | 100% | Quản trị Người dùng, Danh mục App toàn sàn, Giám sát AI Usage & Sức khỏe hệ thống |
+| **Giai đoạn Mở rộng: AI Prompt Alignment & Extensibility Engine** | ⏳ Đang triển khai | 35% | Hoàn thành AI Business Analyst Co-pilot (Chat Modal & Server Action), chuẩn bị Rich Components |
 | **Giai đoạn 5: Đánh giá Benchmark & Báo cáo Nghiệm thu** | ⏳ Chờ triển khai | 0% | Đo lường độ trễ AI, Type safety 100%, Slide & Video demo |
 | **Roadmap Vận hành Thực tế (Production SaaS)** | ⏳ Lộ trình sau ĐATN | 0% | Auth Server-side, AI Rate Limit, Cloud Storage, Server-side Pagination |
 
@@ -345,4 +347,186 @@ Các hạng mục dưới đây mở rộng khả năng ứng dụng thực tế
 - [x] **5.2 Kiểm tra Type-safety & Build:**
   - Chạy `pnpm tsc --noEmit` đạt 0 lỗi 100%.
   - Kiểm thử luồng phân quyền: Server Action từ chối mọi thao tác ghi nếu role không đạt yêu cầu.
+
+---
+
+## 9. KẾ HOẠCH TRIỂN KHAI CHI TIẾT: SUPER ADMIN PORTAL & PLATFORM CONTROL PLANE (`/admin`)
+
+> **Mục tiêu cốt lõi:** Bổ sung phân hệ Quản trị Nền tảng (Platform Control Plane) độc lập tại route `/admin`, trao cho **SUPER_ADMIN** quyền năng giám sát toàn diện hệ sinh thái: Quản lý người dùng, Danh mục ứng dụng toàn sàn, Giám sát tài nguyên & chi phí AI (LLM Observability), và Sức khỏe hệ thống.
+> **Nguyên tắc kiến trúc:** Tuyệt đối không sinh thêm bảng CSDL mới; tái sử dụng các model `User`, `AppMember`, `AppDefinition`, `AppDataRecord` hiện có; tuân thủ Schema-driven và Server-side RBAC.
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                        KIẾN TRÚC SUPER ADMIN PORTAL (/admin)                           │
+├────────────────────────────────┬───────────────────────────────────────────────────────┤
+│ 🛡️ BẢO MẬT & ROUTE GUARD       │ Server Component SSR check: platformRole === SUPER_ADMIN│
+│                                │ Từ chối truy cập (403 Forbidden hoặc redirect về '/')  │
+├────────────────────────────────┼───────────────────────────────────────────────────────┤
+│ 📊 TAB 1: TỔNG QUAN HỆ THỐNG   │ KPI Cards: Users, Apps, Records, Lượt gọi AI ước tính │
+│    (SYSTEM TELEMETRY)          │ Biểu đồ Recharts: Tăng trưởng & Phân bố Theme App     │
+├────────────────────────────────┼───────────────────────────────────────────────────────┤
+│ 👥 TAB 2: QUẢN LÝ NGƯỜI DÙNG   │ Bảng danh sách User, tìm kiếm, lọc vai trò            │
+│    (USER GOVERNANCE)           │ Thống kê số App sở hữu, Đổi vai trò (USER ↔ ADMIN)    │
+├────────────────────────────────┼───────────────────────────────────────────────────────┤
+│ 📱 TAB 3: DANH MỤC APP TOÀN SÀN│ Tra cứu toàn bộ ứng dụng của mọi người dùng           │
+│    (APP CATALOG & CLEANUP)     │ Xem nhanh cấu hình JSON (Spec Inspector), Xóa app rác │
+├────────────────────────────────┼───────────────────────────────────────────────────────┤
+│ ⚡ TAB 4: USAGE & AI QUOTAS   │ Thống kê dung lượng JSONB theo App                    │
+│    (RESOURCE OBSERVABILITY)    │ Thống kê số lượt gọi AI (Generate/Refine/Mock Data)   │
+└────────────────────────────────┴───────────────────────────────────────────────────────┘
+```
+
+### 📋 Lộ trình 5 Giai đoạn Triển khai Code Chi tiết
+
+#### 🔹 Giai đoạn 1: Server-side Security Guard & Layout Khung Quản trị (`/admin`)
+- [x] **1.1 Server-side Route Guard (`app/admin/layout.tsx` & `middleware.ts`):**
+  - Cập nhật `middleware.ts` bảo vệ route `/admin` và `/admin/:path*`, tự động chuyển hướng về `/login` nếu chưa đăng nhập, hoặc về `/` nếu không phải `SUPER_ADMIN`.
+  - Trong `app/admin/layout.tsx`, xác thực nghiêm ngặt bằng SSR qua `auth()`: Nếu chưa đăng nhập chuyển hướng về `/login`, nếu không phải `SUPER_ADMIN` hiển thị giao diện từ chối 403 Forbidden chuẩn UX.
+- [x] **1.2 Bố cục Giao diện Admin Shell (`app/admin/layout.tsx` & `app/admin/AdminNav.tsx`):**
+  - Thiết kế Header & thanh điều hướng Tabs (`AdminNav`) chuyên nghiệp phong cách Dashboard SaaS với font **Plus Jakarta Sans**.
+  - 4 Tabs điều hướng: *Tổng quan Hệ thống*, *Quản lý Người dùng*, *Danh mục Ứng dụng*, *Giám sát AI & Quotas*.
+  - Nút chuyển nhanh *"Về Trang chủ Citizen Dev"* và tích hợp `UserProfileMenu`.
+- [x] **1.3 Tích hợp Lối tắt (Entry point):**
+  - Cập nhật [components/dynamic/UserProfileMenu.tsx](file:///d:/DATN/gen-lowcode-app/components/dynamic/UserProfileMenu.tsx): Thêm nút bấm *"🛡️ Trang Quản trị Hệ thống"* khi `isSuperAdmin === true`, dẫn thẳng tới `/admin`.
+
+---
+
+#### 🔹 Giai đoạn 2: Module Tổng quan Hệ thống (System Overview & Telemetry)
+- [x] **2.1 Server Action thống kê số liệu nền tảng (`server/actions/adminActions.ts`):**
+  - Hàm `getPlatformStatsAction()`:
+    - Đếm tổng số người dùng (`prisma.user.count()`) & người dùng mới trong 7 ngày gần nhất.
+    - Đếm tổng số ứng dụng (`prisma.appDefinition.count()`) & số ứng dụng tạo trong 7 ngày.
+    - Đếm tổng số bản ghi dữ liệu JSONB (`prisma.appDataRecord.count()`) & tính mật độ trung bình bản ghi/app.
+    - Thống kê phân bố Theme màu sắc của các ứng dụng (Blue, Emerald, Violet, Amber, Rose) bằng cách parse `spec.theme`.
+    - Thống kê Top 5 ứng dụng có số bản ghi nhiều nhất và 5 ứng dụng tạo gần đây.
+    - Thống kê tình trạng sức khỏe thời gian thực: Đo độ trễ kết nối PostgreSQL (SELECT 1), Trạng thái cấu hình API Key (Gemini), NextAuth JWT session.
+- [x] **2.2 Giao diện KPI & Biểu đồ (`components/admin/SystemOverviewTab.tsx`):**
+  - 4 Thẻ KPI nổi bật: *Người dùng (kèm badge tăng trưởng 7 ngày & tỷ lệ vai trò)*, *Tổng Ứng dụng*, *Dữ liệu JSONB*, *Mật độ Dữ liệu Trung bình*.
+  - Biểu đồ Donut/Pie Chart Recharts trực quan hóa phân bố Theme Palette màu sắc ứng dụng với Legend và Tooltip.
+  - Biểu đồ Bar Chart Recharts hiển thị Top 5 ứng dụng có lượng bản ghi JSONB lớn nhất hệ thống.
+  - Bảng tóm tắt 5 ứng dụng mới tạo kèm theme badge, chủ sở hữu và nút mở trực tiếp `/app/[appId]`.
+  - Bảng chỉ số vận hành & giám sát sức khỏe dịch vụ: PostgreSQL, Google Gemini AI, Auth & RBAC.
+  - Tích hợp mượt mà vào [app/admin/page.tsx](file:///d:/DATN/gen-lowcode-app/app/admin/page.tsx) với SSR.
+
+---
+
+#### 🔹 Giai đoạn 3: Module Quản lý Người dùng (User Governance & Access Control)
+- [x] **3.1 Server Actions quản lý người dùng (`server/actions/adminActions.ts`):**
+  - Hàm `getAllUsersAction(searchQuery?, roleFilter?)`:
+    - Truy vấn danh sách người dùng kèm số lượng `ownedApps` và `memberships`.
+  - Hàm `updateUserPlatformRoleAction(targetUserId, newRole)`:
+    - Cho phép Super Admin thăng cấp tài khoản thành `SUPER_ADMIN` hoặc hạ cấp về `USER`.
+    - Ràng buộc an toàn: Không cho phép Super Admin tự hạ quyền chính mình và đảm bảo hệ thống luôn còn ít nhất 1 Super Admin.
+  - Hàm `deleteUserAsAdminAction(targetUserId)`:
+    - Xóa tài khoản vi phạm hoặc rác an toàn, chặn tự xóa chính mình và tự động chuyển các app sở hữu về vô chủ an toàn.
+- [x] **3.2 Giao diện Danh sách Người dùng (`components/admin/UserManagementTab.tsx`):**
+  - Bảng danh sách người dùng với Avatar, tên, email, huy hiệu "Bạn" cho tài khoản hiện tại.
+  - Bộ lọc tức thì: *Tất cả*, *Super Admin*, *Citizen Dev*, kết hợp thanh tìm kiếm theo tên và email.
+  - Thống kê số lượng app sở hữu và app tham gia của từng user, kèm preview tên app.
+  - Hộp thoại Modal xác nhận thăng cấp/hạ cấp vai trò có cảnh báo chi tiết.
+  - Hộp thoại Modal xác nhận xóa người dùng với cảnh báo chuyển quyền sở hữu ứng dụng.
+  - Route [app/admin/users/page.tsx](file:///d:/DATN/gen-lowcode-app/app/admin/users/page.tsx) hoàn chỉnh kết nối trực tiếp với tab điều hướng.
+
+---
+
+#### 🔹 Giai đoạn 4: Module Quản trị Ứng dụng Toàn sàn & Dọn dẹp Dữ liệu (App Catalog)
+- [x] **4.1 Server Actions tra cứu & dọn dẹp app (`server/actions/adminActions.ts`):**
+  - Hàm `getAllAppsAdminAction(searchQuery?)`:
+    - Truy vấn tất cả ứng dụng trong hệ thống, include `owner` (name, email) và đếm `_count: { records: true, members: true }`.
+    - Phân tích `spec` để trích xuất số lượng Entities, tổng số Fields, và Theme Palette màu sắc.
+  - Hàm `deleteAppAsAdminAction(targetAppId)`:
+    - Super Admin có quyền xóa bất kỳ ứng dụng nào để dọn dẹp app rác.
+    - Tận dụng triệt để Prisma Cascade để tự động xóa sạch các bản ghi dữ liệu `AppDataRecord` và `AppMember` tương ứng, không gây rò rỉ dữ liệu mồ côi.
+- [x] **4.2 Giao diện Quản lý Ứng dụng (`components/admin/AppCatalogTab.tsx`):**
+  - Bảng danh sách ứng dụng toàn sàn với Tên app, App ID, Theme badge, Chủ sở hữu, Cấu trúc Schema (Entities/Fields), Dữ liệu JSONB, và ngày tạo.
+  - Bộ lọc tức thì theo Theme (Blue, Emerald, Violet, Amber, Rose) và 3 tùy chọn sắp xếp (*Mới nhất*, *Nhiều bản ghi nhất*, *Quy mô lớn*).
+  - Thanh tìm kiếm thời gian thực theo Tên app, Mã ID hoặc thông tin Chủ sở hữu.
+  - Hộp thoại `AppSpec Inspector Modal`: Cho phép Super Admin kiểm tra toàn bộ cấu hình JSON của schema với nút *"Sao chép JSON"* 1-click.
+  - Nút *"Mở"* liên kết trực tiếp tới `/app/[appId]` trên tab mới.
+  - Hộp thoại Modal xóa ứng dụng màu đỏ cảnh báo chi tiết số lượng bản ghi JSONB sẽ bị dọn dẹp vĩnh viễn.
+  - Route [app/admin/apps/page.tsx](file:///d:/DATN/gen-lowcode-app/app/admin/apps/page.tsx) hoàn chỉnh kết nối trực tiếp với tab điều hướng.
+
+---
+
+#### 🔹 Giai đoạn 5: Module Giám sát Tài nguyên & Hạn mức AI (Usage & Quotas Monitoring)
+- [x] **5.1 Server Action trích xuất số liệu tiêu thụ (`server/actions/adminActions.ts`):**
+  - Hàm `getPlatformUsageAction()`:
+    - Thống kê số lượng bản ghi `__system_audit` để trích xuất tần suất thao tác (Tạo record, Cập nhật record, Xóa record, AI Refine Schema, Nhập bulk Excel/CSV).
+    - Ước tính số lượt gọi Gemini AI (Dựa trên số lượng app tạo mới + số lần refine/mock data trong audit log) và lượng token tiêu thụ.
+    - Đo lường dung lượng lưu trữ tương đối của các app trong bảng `app_data_records` (tách biệt bản ghi nghiệp vụ và bản ghi audit).
+    - Trích xuất bảng xếp hạng Top Người dùng tích cực nhất (Active Creators).
+- [x] **5.2 Giao diện Giám sát Chi phí & Quota (`components/admin/UsageMonitoringTab.tsx`):**
+  - 4 Thẻ KPI: *Lượt gọi Gemini AI*, *Dung lượng JSONB*, *Sự kiện Audit Log*, *Độ trễ trung bình AI (~2.4s)*.
+  - Biểu đồ Bar Chart Recharts trực quan hóa tần suất thao tác dữ liệu (Tạo, Sửa, Xóa, Refine Schema, Nhập Excel).
+  - Bảng danh sách Top người dùng tích cực nhất kèm thứ hạng và số lượng app sở hữu.
+  - Khung chính sách định mức Quotas (Free Tier vs Pro Tier vs Enterprise) phục vụ thuyết trình mô hình thương mại hóa khi bảo vệ ĐATN.
+  - Route [app/admin/usage/page.tsx](file:///d:/DATN/gen-lowcode-app/app/admin/usage/page.tsx) hoàn chỉnh kết nối trực tiếp với tab điều hướng.
+
+---
+
+### 🔍 Tiêu chí Nghiệm thu Kỹ thuật (DoD - Definition of Done)
+1. **Type Safety & Build:** `pnpm tsc --noEmit` đạt 0 lỗi 100%.
+2. **Bảo mật tuyệt đối:** Tài khoản không có `platformRole === "SUPER_ADMIN"` khi gõ `/admin` trên URL lập tức bị chặn, không rò rỉ bất kỳ dữ liệu nào.
+3. **Hiệu năng & Trải nghiệm:** Bảng danh sách hỗ trợ tìm kiếm mượt mà; Server Actions xử lý type-safe; giao diện đồng bộ font chữ Plus Jakarta Sans hiện đại.
+4. **Bảo toàn CSDL:** Không thay đổi cấu trúc bảng SQL, tận dụng triệt để dữ liệu JSONB và quan hệ Prisma hiện có.
+
+---
+
+## 10. ĐỊNH HƯỚNG TỐI ƯU HÓA TRẢI NGHIỆM AI & MỞ RỘNG BỘ KHUNG (AI ALIGNMENT & EXTENSIBILITY ROADMAP)
+
+> **Bối cảnh & Mục tiêu:** Giải quyết triệt để 2 vấn đề cốt lõi của kiến trúc Schema-driven Low-Code:
+> 1. *Giảm thiểu sai lệch ý đồ nghiệp vụ khi người dùng nhập Prompt mơ hồ hoặc quá ngắn.*
+> 2. *Tháo gỡ giới hạn "bị đóng khung" khi người dùng cần các tính năng tương tác phong phú hoặc logic nghiệp vụ nâng cao.*
+
+### 📋 3 Hạng mục Chiến lược
+
+#### 🔹 Hạng mục 1: AI Business Analyst Co-pilot (Cơ chế Hội thoại Lấy yêu cầu Đa lượt trước khi Chốt)
+- [x] **1.1 Trợ lý Hội thoại Phân tích Nghiệp vụ (Conversational Requirement Engineering Agent):**
+  - Đóng vai trò là một **Chuyên viên Phân tích Nghiệp vụ (Business Analyst - BA)** thông minh, đồng hành cùng Citizen Developer trước khi tiến hành sinh mã.
+  - Server Action `server/actions/requirementChatActions.ts`: Tích hợp Vercel AI SDK `generateObject` với Gemini 3.5 Flash và Zod schema `RequirementChatResponseSchema`.
+  - Khi người dùng nhập ý tưởng ban đầu (ví dụ: *"tạo web quản lý bán hàng"*, *"app phòng khám"*):
+    - Hệ thống không vội vàng gọi `generateAppAction` ngay (tránh rủi ro đoán mò 1-shot).
+    - AI chủ động mở cuộc hội thoại ngắn gọn (2–3 lượt) để hỏi rõ bài toán:
+      1. *Đối tượng & Ngữ cảnh cụ thể* (Bán lẻ thời trang, đồ ăn, hay thiết bị công nghệ; quy mô bao nhiêu người dùng?).
+      2. *Quy trình nghiệp vụ cốt lõi* (Các cột Kanban theo dõi trạng thái: Mới đặt -> Đang đóng gói -> Đang ship -> Hoàn tất).
+      3. *Điểm chạm thu thập dữ liệu* (Có cần mở Public Form & mã QR cho khách hàng/ứng viên tự điền không?).
+    - Cung cấp sẵn các **Quick-reply Chips (Gợi ý câu trả lời nhanh)** để người dùng chỉ cần bấm 1 chạm nếu không muốn gõ phím.
+- [x] **1.2 Giao diện Khung Chat & Thẻ Chốt Thiết kế (`components/dynamic/AiRequirementChatModal.tsx`):**
+  - Thiết kế Modal Chat trực quan ngay tại Landing Page với animation mượt mà, bong bóng chat phân biệt User và AI BA, tự động cuộn xuống cuối.
+  - Hỗ trợ nút *"⚡ Bỏ qua & Tạo ngay"* cho người dùng muốn tạo ngay lập tức không cần tư vấn.
+  - Khi AI đã nắm bắt đủ thông tin (`isReadyToBuild === true`), AI tự động kết xuất **Thẻ Tóm tắt Thiết kế (Design Summary Card)**:
+    - *Tên ứng dụng đề xuất, Palette màu Theme phù hợp.*
+    - *Danh sách thực thể & trường dữ liệu trọng tâm.*
+    - *Quy trình trạng thái Kanban & cấu hình form công khai.*
+  - Tích hợp nút hành động nổi bật: **"🚀 Chốt & Khởi tạo ứng dụng ngay"** (hoặc tiếp tục chat để tinh chỉnh).
+  - Tích hợp liền mạch vào `components/dynamic/LandingPromptForm.tsx` với nút bấm *"💬 Tư vấn & Làm rõ cùng AI (Khuyên dùng)"*. Khi prompt quá ngắn (< 15 ký tự), hệ thống tự động gợi ý kích hoạt modal tư vấn.
+
+---
+
+#### 🔹 Hạng mục 2: Bổ sung Bộ Component "Thời thượng" vào Bộ khung Runtime (Rich Built-in Components)
+- [x] **2.1 Component Ký tên Điện tử (`SignaturePad` / `dataType: "signature"`):**
+  - Thêm `dataType: "signature"` và `component: "SignaturePad"` vào `lib/schemas/appSpecSchema.ts` và `lib/validation/buildRuntimeZod.ts`.
+  - Tạo component `components/dynamic/fields/SignaturePadField.tsx` cho phép vẽ chữ ký trên canvas (hỗ trợ cảm ứng điện thoại & chuột), xuất ra chuỗi Base64 an toàn lưu trong JSONB.
+  - Ứng dụng: Biên bản giao hàng, ký nhận thiết bị, cam kết hợp đồng.
+- [x] **2.2 Component Tạo mã Chuyển khoản Tự động (`VietQRInput` / `dataType: "vietqr"`):**
+  - Thêm `dataType: "vietqr"`, `component: "VietQRInput"` và cấu hình `vietqrConfig` optional vào `FieldSchema`.
+  - Tự động sinh mã QR chuyển khoản nhanh NAPAS 247 theo chuẩn VietQR dựa trên Số tài khoản + Ngân hàng + Số tiền (từ trường `CurrencyInput`) + Nội dung chuyển khoản.
+  - Ứng dụng: Hóa đơn, phiếu thu, đặt cọc phòng khám, đăng ký sự kiện.
+- [x] **2.3 Component Bản đồ & Định vị Vị trí (`LocationPicker` / `dataType: "location"`):**
+  - Thêm `dataType: "location"` và `component: "LocationPicker"`.
+  - Tích hợp bản đồ trực quan nhẹ (OpenStreetMap / Leaflet) cho phép ghim vị trí hoặc lấy tọa độ GPS hiện tại kèm địa chỉ văn bản.
+  - Ứng dụng: Quản lý kho bãi, địa điểm check-in sự kiện, địa chỉ giao nhận hàng.
+
+---
+
+#### 🔹 Hạng mục 3: Kiến trúc Lai & Mở rộng Cấp cao (Hybrid Sandbox Extensibility & Custom Code Block)
+- [ ] **3.1 Cơ chế Nhúng Khối Giao diện Tự do trong Sandbox Cách ly (Custom Sandboxed Widget):**
+  - Thiết kế thành phần `CustomSandboxView` cho phép render các đoạn mã HTML/React UI tùy biến trong `iframe` hoặc Web Component cách ly (Shadow DOM).
+  - Kết nối dữ liệu 2 chiều qua `postMessage` hoặc Context API an toàn: Widget có thể đọc bản ghi JSONB hiện tại nhưng không có quyền truy cập DOM hoặc cookie của ứng dụng mẹ.
+- [ ] **3.2 Động cơ Tính toán Công thức An toàn (Safe Computed Formula Engine):**
+  - Cho phép khai báo trường tính toán tự động trong `FieldSpec` (ví dụ: `thanh_tien = so_luong * don_gia * (1 - chiet_khau)`).
+  - Thực thi tính toán qua AST parser an toàn (như `mathjs` hoặc biểu thức pure Zod), tuyệt đối không dùng `eval()` nhằm ngăn chặn rủi ro Code Injection.
+- [ ] **3.3 Cơ chế Tích hợp Tự động hóa Ngoài (Outbound Automation & Webhook Actions):**
+  - Nâng cấp `triggerWebhook` hỗ trợ cấu hình Header, Bearer Token và Mapping Payload linh hoạt.
+  - Cho phép gắn Webhook Trigger trực tiếp vào các nút thao tác trên Table/Form (ví dụ: Nút *"Gửi thông báo Zalo/Telegram"*, *"Đẩy đơn sang hệ thống giao hàng"*).
 

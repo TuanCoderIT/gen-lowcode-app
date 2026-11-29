@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GenLCDP — Bài thuyết trình Đồ án Tốt nghiệp</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #eef2f7;
+      --bg-slide: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-soft: #f1f5f9;
+      --text-main: #0f172a;
+      --text-body: #334155;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --violet: #7c3aed;
+      --violet-soft: #f5f3ff;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.08);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--text-main);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+
+    .progress-track {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: rgba(15, 23, 42, 0.08);
+      z-index: 100;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), var(--violet));
+      width: 7.14%;
+      transition: width 0.3s ease;
+    }
+
+    .stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 26px 70px;
+      position: relative;
+    }
+
+    .slide {
+      display: none;
+      width: min(1280px, 100%);
+      height: min(740px, calc(100vh - 88px));
+      background: var(--bg-slide);
+      border-radius: 22px;
+      box-shadow: var(--shadow-md);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      padding: 28px 42px 22px;
+      flex-direction: column;
+      position: relative;
+      overflow-y: auto;
+      animation: fadeSlide 0.25s ease-out;
+    }
+    .slide.active { display: flex; }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .slide::before {
+      content: '';
+      position: absolute;
+      top: -120px; right: -120px;
+      width: 340px; height: 340px;
+      background: radial-gradient(circle, rgba(37, 99, 235, 0.08) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .slide-header {
+      margin-bottom: 18px;
+      flex-shrink: 0;
+    }
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .kicker.violet { color: var(--violet); background: var(--violet-soft); }
+    .kicker.emerald { color: var(--emerald); background: var(--emerald-soft); }
+    .kicker.amber { color: var(--amber); background: var(--amber-soft); }
+
+    h1 {
+      font-size: clamp(28px, 3.1vw, 38px);
+      font-weight: 800;
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }
+    h2 {
+      font-size: clamp(22px, 2.1vw, 27px);
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+      color: var(--text-main);
+    }
+    .subtitle {
+      font-size: 17px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .split-60-40 { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 22px; align-items: center; }
+    .split-45-55 { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 22px; align-items: center; }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-title {
+      font-size: 17.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card p, .card li {
+      font-size: 15.5px;
+      line-height: 1.55;
+      color: var(--text-body);
+    }
+
+    .example-box {
+      margin-top: 10px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: var(--bg-soft);
+      border-left: 3px solid var(--primary);
+      font-size: 14.8px;
+      line-height: 1.5;
+      color: var(--text-body);
+    }
+    .example-box.violet { border-left-color: var(--violet); background: var(--violet-soft); }
+    .example-box.emerald { border-left-color: var(--emerald); background: var(--emerald-soft); }
+
+    ul.clean { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+    ul.clean li {
+      position: relative;
+      padding-left: 18px;
+      font-size: 15.5px;
+      line-height: 1.52;
+      color: var(--text-body);
+    }
+    ul.clean li::before {
+      content: '▸';
+      position: absolute;
+      left: 0;
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 11px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      background: var(--bg-soft);
+      color: var(--text-body);
+      border: 1px solid var(--border);
+    }
+    .badge.blue { background: var(--primary-soft); color: var(--primary); border-color: #bfdbfe; }
+    .badge.violet { background: var(--violet-soft); color: var(--violet); border-color: #ddd6fe; }
+    .badge.emerald { background: var(--emerald-soft); color: var(--emerald); border-color: #a7f3d0; }
+    .badge.amber { background: var(--amber-soft); color: var(--amber); border-color: #fde68a; }
+
+    table.comp {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+    table.comp th, table.comp td {
+      padding: 11px 14px;
+      text-align: left;
+      font-size: 15px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      line-height: 1.48;
+    }
+    table.comp th {
+      background: var(--bg-soft);
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    table.comp tr:last-child td { border-bottom: none; }
+    table.comp th.highlight { background: var(--primary); color: #fff; }
+    table.comp td.highlight { background: #f8fbff; font-weight: 500; color: var(--text-main); }
+
+    .img-frame {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      max-height: 430px;
+      overflow: hidden;
+    }
+    .img-frame img {
+      max-width: 100%;
+      max-height: 380px;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+    .img-caption {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      text-align: center;
+    }
+
+    .cover-wrap {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+      padding: 8px 0;
+    }
+    .cover-accent {
+      border-left: 6px solid var(--primary);
+      padding-left: 24px;
+    }
+    .cover-meta {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .meta-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+    }
+    .meta-label { font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+    .meta-val { font-size: 15px; font-weight: 700; color: var(--text-main); margin-top: 4px; }
+
+    .step-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+    }
+    .step-num {
+      width: 34px; height: 34px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+    }
+    .stat-num { font-size: 30px; font-weight: 800; color: var(--primary); line-height: 1.1; }
+    .stat-label { font-size: 13px; color: var(--text-muted); margin-top: 6px; font-weight: 600; line-height: 1.4; }
+
+    .nav-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+      border-radius: 999px;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 200;
+    }
+    .nav-btn {
+      border: none;
+      background: var(--bg-soft);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .nav-btn:hover { background: var(--primary); color: #fff; }
+    .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; background: var(--bg-soft); color: var(--text-muted); }
+    .nav-counter {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-body);
+      min-width: 64px;
+      text-align: center;
+    }
+
+    .overview-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(6px);
+      z-index: 300;
+      padding: 36px;
+      overflow-y: auto;
+    }
+    .overview-modal.open { display: block; }
+    .overview-grid {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .ov-item {
+      background: #fff;
+      border-radius: 14px;
+      padding: 16px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .ov-item:hover { transform: translateY(-2px); border-color: var(--primary); }
+    .ov-item.current { border-color: var(--primary); background: var(--primary-soft); }
+    .ov-num { font-size: 12px; font-weight: 800; color: var(--primary); margin-bottom: 4px; }
+    .ov-title { font-size: 14px; font-weight: 700; color: var(--text-main); line-height: 1.35; }
+
+    @media print {
+      body { background: #fff; height: auto; overflow: visible; }
+      .progress-track, .nav-bar, .overview-modal { display: none !important; }
+      .stage { display: block; padding: 0; }
+      .slide {
+        display: flex !important;
+        width: 100%;
+        height: 100vh;
+        box-shadow: none;
+        border: none;
+        border-radius: 0;
+        page-break-after: always;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+  <main class="stage">
+
+    <!-- SLIDE 1: TRANG BÌA -->
+    <section class="slide active" data-title="Trang bìa — Giới thiệu đề tài">
+      <div class="cover-wrap">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="badge blue">TRƯỜNG ĐẠI HỌC VINH - TRƯỜNG KĨ THUẬT VÀ CÔNG NGHỆ</span>
+          <span class="badge violet">BÁO CÁO HỌC PHẦN THỰC TẬP VÀ ĐỒ ÁN TỐT NGHIỆP</span>
+        </div>
+
+        <div class="cover-accent">
+          <p style="font-size:15px; font-weight:700; color:var(--primary); margin-bottom:10px; letter-spacing:0.03em;">ĐỀ TÀI: XÂY DỰNG NỀN TẢNG LOW-CODE HƯỚNG LƯỢC ĐỒ TÍCH HỢP AI TẠO SINH</p>
+          <h1>GenLCDP: Biến mô tả tiếng Việt<br />thành phần mềm quản trị hoàn chỉnh</h1>
+          <p class="subtitle" style="font-size:16.5px; max-width:850px; margin-top:14px;">
+            Người dùng không cần biết lập trình chỉ cần mô tả nhu cầu bằng tiếng Việt. Hệ thống sử dụng AI để tư vấn nghiệp vụ, sinh ra bản thiết kế cấu trúc JSON an toàn và tự động dựng thành phần mềm có đủ bảng dữ liệu, quy trình kéo-thả, biểu đồ thống kê và phân quyền nhiều người dùng.
+          </p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:18px;">
+            <span class="badge">Thiết kế hướng cấu trúc (Schema-driven)</span>
+            <span class="badge">Lưu trữ linh hoạt PostgreSQL JSONB</span>
+            <span class="badge">Trợ lý AI tư vấn nghiệp vụ</span>
+            <span class="badge">Phân quyền đa vai trò</span>
+          </div>
+        </div>
+
+        <div class="cover-meta">
+          <div class="meta-box">
+            <div class="meta-label">Sinh viên thực hiện</div>
+            <div class="meta-val">Phan Quốc Tuấn</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-label">Giảng viên hướng dẫn</div>
+            <div class="meta-val">TS. Nguyễn Thị Uyên</div>
+          </div>
+          <div class="meta-box">
+            <div class="meta-label">Hình thức trình bày</div>
+            <div class="meta-val">Giới thiệu ngắn &amp; Demo trực tiếp hệ thống</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: BÀI TOÁN THỰC TẾ -->
+    <section class="slide" data-title="Bài toán thực tế & Lý do chọn đề tài">
+      <div class="slide-header">
+        <div>
+          <span class="kicker">01 • Lý do chọn đề tài</span>
+          <h2>Bài toán thực tế tại các doanh nghiệp vừa và nhỏ</h2>
+          <p class="subtitle">Doanh nghiệp cần phần mềm quản lý nhanh, rẻ, dễ sửa đổi — nhưng các giải pháp hiện nay đều có điểm nghẽn</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <table class="comp">
+          <thead>
+            <tr>
+              <th style="width:19%;">Khía cạnh</th>
+              <th style="width:26%;">Quản lý bằng Excel</th>
+              <th style="width:27%;">AI tự viết mã nguồn phần mềm</th>
+              <th class="highlight" style="width:28%;">Giải pháp của GenLCDP</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Tốc độ tạo phần mềm</strong></td>
+              <td>Tạo bảng nhanh nhưng rời rạc từng file, không có quy trình trạng thái hay biểu mẫu thu thập dữ liệu.</td>
+              <td>Tạo nhanh lúc đầu nhưng rất dễ phát sinh lỗi cú pháp, phải kiểm thử và cài đặt lại mỗi lần sửa.</td>
+              <td class="highlight">✅ <strong>Chạy ngay lập tức:</strong> AI chỉ sinh bản mô tả cấu trúc JSON, hệ thống tự dựng giao diện tức thì.</td>
+            </tr>
+            <tr>
+              <td><strong>Kiểm soát dữ liệu nhập</strong></td>
+              <td>Nhân viên dễ nhập sai định dạng ngày tháng, số tiền hoặc ghi đè làm hỏng công thức chung.</td>
+              <td>Phải viết thủ công từng đoạn kiểm tra dữ liệu cho mỗi màn hình, dễ sót trường hợp lỗi.</td>
+              <td class="highlight">✅ <strong>Kiểm tra tự động:</strong> Mọi ô nhập liệu đều được kiểm tra chặt chẽ trước khi lưu xuống cơ sở dữ liệu.</td>
+            </tr>
+            <tr>
+              <td><strong>Phân quyền &amp; Bảo mật</strong></td>
+              <td>Khó chia quyền người chỉ được xem, người được sửa, và không lưu vết ai đã sửa dòng nào.</td>
+              <td>Mỗi lần tạo app mới lại phải lập trình lại hệ thống đăng nhập và phân quyền từ đầu.</td>
+              <td class="highlight">✅ <strong>Tích hợp sẵn:</strong> Có sẵn phân quyền 4 cấp độ, nhật ký thao tác và cổng quản trị tập trung.</td>
+            </tr>
+            <tr>
+              <td><strong>Khi cần thêm/sửa cột</strong></td>
+              <td>Thêm cột thủ công dễ làm lệch các bảng tổng hợp và báo cáo liên quan.</td>
+              <td>AI sửa mã nguồn rất dễ làm sai lệch bảng cơ sở dữ liệu, dẫn đến <strong>mất dữ liệu cũ</strong>.</td>
+              <td class="highlight">✅ <strong>Bảo toàn 100% dữ liệu cũ:</strong> Giữ nguyên định danh trường cũ khi nâng cấp phần mềm.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="example-box" style="margin-top:14px;">
+          <strong>Ví dụ thực tế:</strong> Một cửa hàng cần quản lý đơn hàng và giao nhận. Với GenLCDP, chủ cửa hàng chỉ cần gõ yêu cầu trong 30 giây để có ngay phần mềm hoàn chỉnh; tuần sau muốn thêm cột "Ghi chú shipper", hệ thống cập nhật giao diện ngay mà toàn bộ đơn hàng cũ vẫn còn nguyên vẹn.
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 02 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: GIẢI PHÁP CỐT LÕI & QUY TRÌNH -->
+    <section class="slide" data-title="Giải pháp hướng cấu trúc (Schema-driven)">
+      <div class="slide-header">
+        <div>
+          <span class="kicker">02 • Giải pháp cốt lõi</span>
+          <h2>Cách GenLCDP tạo ứng dụng an toàn bằng bản thiết kế JSON</h2>
+          <p class="subtitle">AI không viết mã lập trình tự do — AI đóng vai trò kiến trúc sư xuất ra bản đặc tả cấu trúc chuẩn hóa</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="split-45-55">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="card">
+              <div class="card-title"><span class="badge blue">Bước 1</span> Mô tả nhu cầu bằng tiếng Việt</div>
+              <p>Người dùng nhập mô tả ngắn hoặc trò chuyện nhanh với Trợ lý AI để chốt danh sách bảng dữ liệu, các cột thông tin và trạng thái công việc.</p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span class="badge violet">Bước 2</span> Kiểm duyệt cấu trúc bằng Zod</div>
+              <p>AI xuất ra bản thiết kế dạng JSON. Hệ thống dùng bộ kiểm tra <strong>Zod</strong> rà soát chặt chẽ từng kiểu dữ liệu, đảm bảo hợp lệ 100% trước khi lưu.</p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span class="badge emerald">Bước 3</span> Dựng giao diện tức thì</div>
+              <p>Bộ máy hiển thị đọc bản JSON đó để tự động vẽ ra Bảng dữ liệu, Biểu mẫu nhập liệu, Bảng kéo-thả công việc và Biểu đồ thống kê ngay lập tức.</p>
+            </div>
+          </div>
+
+          <div class="img-frame">
+            <img src="../drafts/chuong2_pipeline_schema_driven.png" alt="Quy trình tạo ứng dụng từ mô tả đến giao diện" />
+            <div class="img-caption">Quy trình hoạt động: Từ câu mô tả tiếng Việt → Bản thiết kế JSON → Giao diện hoàn chỉnh</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 03 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: KIẾN TRÚC & LƯU TRỮ DỮ LIỆU -->
+    <section class="slide" data-title="Kiến trúc hệ thống & Lưu trữ JSONB">
+      <div class="slide-header">
+        <div>
+          <span class="kicker">03 • Kiến trúc &amp; Cơ sở dữ liệu</span>
+          <h2>Kiến trúc 4 tầng &amp; Mô hình lưu trữ dữ liệu linh hoạt JSONB</h2>
+          <p class="subtitle">Vì sao một cơ sở dữ liệu cố định lại có thể phục vụ hàng trăm loại phần mềm khác nhau?</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="split-60-40">
+          <div class="img-frame">
+            <img src="../drafts/chuong1_so_do_kien_truc.png" alt="Kiến trúc 4 tầng của hệ thống GenLCDP" />
+            <div class="img-caption">Sơ đồ kiến trúc 4 tầng: Giao diện động → Xử lý nghiệp vụ → Kiểm tra phân quyền → Lưu trữ PostgreSQL</div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="card">
+              <div class="card-title">🗄️ Thiết kế 4 bảng dữ liệu cố định</div>
+              <ul class="clean">
+                <li><strong>Bảng Định nghĩa ứng dụng:</strong> Lưu toàn bộ bản thiết kế giao diện và cấu trúc cột của từng phần mềm dưới dạng JSON.</li>
+                <li><strong>Bảng Dữ liệu nghiệp vụ:</strong> Lưu từng dòng dữ liệu thực tế (đơn hàng, ứng viên, bệnh nhân...) dưới dạng <strong>JSONB</strong> linh hoạt.</li>
+                <li><strong>Bảng Người dùng &amp; Thành viên:</strong> Quản lý tài khoản đăng nhập và quyền hạn chi tiết trên từng ứng dụng.</li>
+              </ul>
+            </div>
+            <div class="card" style="background:var(--emerald-soft); border-color:#a7f3d0;">
+              <div class="card-title" style="color:var(--emerald);">⚡ Lợi thế lớn nhất của mô hình này</div>
+              <p>Người dùng tạo mới 100 phần mềm hay thêm 20 cột mới cũng <strong>không cần tạo thêm bảng SQL</strong> hay sửa đổi cấu trúc cơ sở dữ liệu gốc, nhưng vẫn tìm kiếm nhanh nhờ đánh chỉ mục chuyên dụng trên JSONB.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 04 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: CÔNG NGHỆ SỬ DỤNG -->
+    <section class="slide" data-title="Công nghệ sử dụng trong dự án">
+      <div class="slide-header">
+        <div>
+          <span class="kicker">04 • Công nghệ nền tảng</span>
+          <h2>Các công nghệ hiện đại được lựa chọn và kết hợp</h2>
+          <p class="subtitle">Đảm bảo giao diện mượt mà, đồng bộ chặt chẽ kiểu dữ liệu và hỗ trợ tốt tiếng Việt</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title"><span class="badge blue">Giao diện &amp; Trải nghiệm</span></div>
+            <ul class="clean">
+              <li><strong>Next.js 15 &amp; React 19:</strong> Nền tảng web hiện đại giúp tải trang nhanh và xử lý dữ liệu an toàn từ phía máy chủ.</li>
+              <li><strong>TypeScript &amp; Zod:</strong> Kiểm soát chặt chẽ định dạng dữ liệu xuyên suốt từ bản thiết kế đến từng ô nhập liệu.</li>
+              <li><strong>Tailwind CSS &amp; bộ giao diện chuẩn:</strong> Thiết kế gọn gàng, tự động phối màu hài hòa theo từng ngành nghề.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span class="badge violet">Thành phần hiển thị động</span></div>
+            <ul class="clean">
+              <li><strong>Bảng dữ liệu thông minh:</strong> Hỗ trợ tìm kiếm, sắp xếp, lọc và phân trang tức thì.</li>
+              <li><strong>Kéo-thả quy trình &amp; Biểu đồ:</strong> Dựng bảng trạng thái công việc và biểu đồ thống kê tự động theo dữ liệu thực tế.</li>
+              <li><strong>Bản đồ GPS, Mã QR &amp; Chữ ký:</strong> Tích hợp sẵn các tiện ích thực tế ngay trên biểu mẫu web.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span class="badge emerald">Cơ sở dữ liệu &amp; Tệp tin</span></div>
+            <ul class="clean">
+              <li><strong>PostgreSQL JSONB &amp; Prisma:</strong> Lưu trữ dữ liệu đa cấu trúc ổn định, an toàn và dễ truy vấn.</li>
+              <li><strong>Xử lý Excel / CSV:</strong> Đọc và xuất trực tiếp bảng tính Excel phục vụ nhập liệu hàng loạt.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span class="badge amber">Trí tuệ nhân tạo &amp; Bảo mật</span></div>
+            <ul class="clean">
+              <li><strong>Google Gemini AI:</strong> Phân tích yêu cầu, sinh bản thiết kế JSON, tạo dữ liệu mẫu và tóm tắt xu hướng.</li>
+              <li><strong>Xác thực phiên đăng nhập &amp; Mã hóa mật khẩu:</strong> Bảo vệ tài khoản, chống spam và giới hạn tần suất truy cập.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 05 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: TÍNH NĂNG 1 -->
+    <section class="slide" data-title="Tính năng 1: Trợ lý AI tư vấn & 10 Mẫu có sẵn">
+      <div class="slide-header">
+        <div>
+          <span class="kicker violet">05 • Tính năng nổi bật 1</span>
+          <h2>Khởi tạo ứng dụng thông minh: Trợ lý AI &amp; 10 Mẫu ngành nghề</h2>
+          <p class="subtitle">Giúp người không rành kỹ thuật vẫn tạo được phần mềm đúng ý chỉ sau vài cú nhấp chuột</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">💬 Trợ lý AI đóng vai Chuyên viên Phân tích Nghiệp vụ</div>
+            <p style="margin-bottom:10px;">Thay vì bắt người dùng viết mô tả dài hàng chục dòng, Trợ lý AI sẽ chủ động dẫn dắt:</p>
+            <ul class="clean">
+              <li><strong>Hỏi làm rõ 2–3 câu ngắn:</strong> Xác định các bước xử lý công việc, thông tin cần lưu và báo cáo cần xem.</li>
+              <li><strong>Nút chọn gợi ý trả lời nhanh:</strong> Chỉ cần bấm chọn phương án có sẵn, không cần gõ nhiều.</li>
+              <li><strong>Thẻ tóm tắt &amp; Phối màu thông minh:</strong> Xem lại bản thiết kế trước khi tạo; tự chọn màu sắc phù hợp lĩnh vực.</li>
+              <li><strong>Tạo dữ liệu mẫu tức thì:</strong> Bấm 1 nút để AI sinh sẵn 5–10 dòng dữ liệu tiếng Việt thực tế để dùng thử ngay.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🧩 Kho 10 Mẫu ứng dụng tiếng Việt dùng ngay</div>
+            <p style="margin-bottom:10px;">Ngoài việc tạo mới bằng AI, người dùng có thể chọn ngay từ 10 mẫu đã thiết kế chuẩn chỉnh kèm dữ liệu mẫu:</p>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+              <span class="badge blue">🛒 Thương mại điện tử</span>
+              <span class="badge blue">🏥 Quản lý bệnh viện</span>
+              <span class="badge blue">🎓 Quản lý trường học</span>
+              <span class="badge blue">📋 Quản lý dự án</span>
+              <span class="badge blue">🏢 Bất động sản</span>
+              <span class="badge blue">🍽️ Quản lý nhà hàng</span>
+              <span class="badge blue">🚚 Chuỗi cung ứng &amp; Kho</span>
+              <span class="badge blue">👥 Quản lý tuyển dụng</span>
+              <span class="badge blue">💳 Quản lý gói thuê bao</span>
+              <span class="badge blue">🎉 Quản lý sự kiện</span>
+            </div>
+            <div class="example-box violet">
+              <strong>Ví dụ:</strong> Khi gõ <em>"Quản lý tuyển dụng"</em>, AI hỏi thêm về các vòng phỏng vấn (Nộp hồ sơ → Phỏng vấn → Nhận việc) và tự tạo đủ bảng Ứng viên, Vị trí tuyển dụng kèm biểu đồ tỷ lệ đậu.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 06 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: TÍNH NĂNG 2 -->
+    <section class="slide" data-title="Tính năng 2: 3 góc nhìn dữ liệu & 11 ô nhập đặc thù">
+      <div class="slide-header">
+        <div>
+          <span class="kicker">06 • Tính năng nổi bật 2</span>
+          <h2>Vận hành đa góc nhìn &amp; 11 loại trường nhập liệu thực tế</h2>
+          <p class="subtitle">Cùng một nguồn dữ liệu — tự động biến hóa thành Bảng tra cứu, Bảng kéo-thả công việc và Biểu đồ thống kê</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-3" style="margin-bottom:16px;">
+          <div class="card">
+            <div class="card-title">📊 Chế độ Bảng dữ liệu</div>
+            <p>Hiển thị toàn bộ danh sách hồ sơ; hỗ trợ tìm kiếm nhanh, sắp xếp theo cột, phân trang và thêm/sửa/xóa bản ghi trực tiếp.</p>
+          </div>
+          <div class="card">
+            <div class="card-title">🗂️ Chế độ Kéo-thả (Kanban)</div>
+            <p>Chia thẻ theo từng trạng thái (VD: <em>Mới tạo → Đang giao → Hoàn tất</em>). Kéo thẻ sang cột mới là trạng thái tự động lưu, có kiểm soát bước chuyển hợp lệ.</p>
+          </div>
+          <div class="card">
+            <div class="card-title">📈 Chế độ Thống kê (Dashboard)</div>
+            <p>Tự động tính các thẻ chỉ số tổng quan (tổng doanh thu, số lượng hồ sơ) và vẽ biểu đồ cột, biểu đồ tròn trực quan.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">✨ Biểu mẫu thông minh (ẩn/hiện ô theo điều kiện) &amp; 11 trường nhập liệu đặc thù tại Việt Nam</div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
+            <span class="badge emerald">💸 Tạo mã chuyển khoản VietQR</span>
+            <span class="badge emerald">✍️ Ký tên điện tử trực tiếp</span>
+            <span class="badge emerald">📍 Chọn vị trí trên bản đồ GPS</span>
+            <span class="badge blue">🔗 Liên kết dữ liệu giữa các bảng</span>
+            <span class="badge blue">💰 Nhập tiền tệ tự định dạng</span>
+            <span class="badge blue">📎 Tải lên tệp đính kèm</span>
+            <span class="badge blue">☑️ Chọn nhiều giá trị</span>
+            <span class="badge">📞 Số điện thoại chuẩn VN</span>
+            <span class="badge">🏠 Địa chỉ chi tiết</span>
+            <span class="badge">⭐ Chấm điểm sao</span>
+            <span class="badge">📝 Ghi chú nhiều dòng</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 07 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: TÍNH NĂNG 3 -->
+    <section class="slide" data-title="Tính năng 3: Thu thập dữ liệu ngoài & Nhập/Xuất Excel">
+      <div class="slide-header">
+        <div>
+          <span class="kicker emerald">07 • Tính năng nổi bật 3</span>
+          <h2>Thu thập dữ liệu công khai, Mã QR &amp; Nhập/Xuất Excel</h2>
+          <p class="subtitle">Dễ dàng lấy thông tin từ khách hàng bên ngoài mà vẫn giữ an toàn tuyệt đối cho dữ liệu nội bộ</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-title">🌐 Chia sẻ Biểu mẫu công khai</div>
+            <ul class="clean">
+              <li>Tạo ngay <strong>Đường dẫn công khai</strong>, <strong>Mã QR</strong> để in/gửi khách hàng và <strong>Mã nhúng</strong> để gắn lên website công ty.</li>
+              <li>Người gửi thông tin <strong>không cần đăng nhập tài khoản</strong>.</li>
+              <li>Chỉ hiển thị các ô được phép công khai, ẩn hoàn toàn dữ liệu nội bộ khác.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🛡️ Lớp bảo vệ chống spam &amp; quá tải</div>
+            <ul class="clean">
+              <li><strong>Bẫy chống bot ẩn:</strong> Tự động chặn các phần mềm gửi rác hàng loạt.</li>
+              <li><strong>Giới hạn tần suất gửi:</strong> Ngăn chặn tình trạng gửi liên tục gây nghẽn hệ thống.</li>
+              <li>Hỗ trợ đặt <strong>ngày hết hạn biểu mẫu</strong>, chặn gửi trùng lặp và tùy chỉnh lời cảm ơn.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-title">📥 Nhập/Xuất dữ liệu &amp; Quy trình</div>
+            <ul class="clean">
+              <li><strong>Trợ lý nhập Excel/CSV:</strong> Tải file có sẵn lên hệ thống, tự kiểm tra lỗi từng dòng trước khi lưu.</li>
+              <li><strong>Lưu góc nhìn cá nhân:</strong> Lưu sẵn bộ lọc hay dùng và xuất báo cáo ra CSV/JSON.</li>
+              <li><strong>Luật chuyển trạng thái:</strong> Ngăn nhân viên kéo nhầm bước sai quy trình.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="example-box emerald" style="margin-top:14px;">
+          <strong>Ví dụ thực tế:</strong> Bộ phận Nhân sự tạo app Tuyển dụng rồi in mã QR dán tại ngày hội việc làm. Sinh viên quét mã bằng điện thoại để nộp hồ sơ ngay — dữ liệu tự động đổ về bảng quản trị của HR theo thời gian thực.
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 08 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: TÍNH NĂNG 4 -->
+    <section class="slide" data-title="Tính năng 4: Trợ lý AI vận hành & Bảo toàn dữ liệu">
+      <div class="slide-header">
+        <div>
+          <span class="kicker violet">08 • Tính năng nổi bật 4</span>
+          <h2>Trợ lý AI hỗ trợ vận hành &amp; Bảo toàn 100% dữ liệu khi nâng cấp</h2>
+          <p class="subtitle">AI không chỉ tạo app lúc đầu mà còn đồng hành kiểm tra chất lượng dữ liệu và nâng cấp phần mềm an toàn</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">🧠 AI Nhận định xu hướng (An toàn tuyệt đối)</div>
+            <p>Thay vì để AI tự viết câu lệnh truy vấn cơ sở dữ liệu (dễ sai hoặc lộ thông tin), máy chủ tự tính trước các con số tổng hợp rồi mới nhờ AI diễn giải thành bản tóm tắt xu hướng bằng tiếng Việt dễ hiểu.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🧹 Trung tâm Chất lượng Dữ liệu</div>
+            <p>Tự động quét toàn bộ dữ liệu hiện có, chấm điểm mức độ hoàn thiện (%) và chỉ ra chính xác dòng nào đang bị thiếu thông tin bắt buộc, sai định dạng số điện thoại hoặc bị trùng lặp.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title">📐 Cố vấn Cấu trúc &amp; Tối ưu Biểu mẫu</div>
+            <p>AI phân tích ứng dụng đang chạy để gợi ý thêm các trường thông tin cần thiết bị thiếu, hoặc đề xuất sắp xếp lại biểu mẫu cho nhân viên nhập liệu nhanh và ít nhầm lẫn hơn.</p>
+          </div>
+
+          <div class="card" style="background:var(--emerald-soft); border-color:#a7f3d0;">
+            <div class="card-title" style="color:var(--emerald);">🔒 Nâng cấp phần mềm không mất dữ liệu cũ</div>
+            <p>Khi người dùng yêu cầu AI thêm cột mới hoặc chỉnh sửa giao diện, hệ thống <strong>bắt buộc giữ nguyên mã định danh của các cột cũ</strong>. Nhờ đó toàn bộ dữ liệu đã nhập từ trước vẫn hiển thị nguyên vẹn 100%.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 09 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: TÍNH NĂNG 5 -->
+    <section class="slide" data-title="Tính năng 5: Phân quyền nhiều cấp & Cổng quản trị">
+      <div class="slide-header">
+        <div>
+          <span class="kicker amber">09 • Tính năng nổi bật 5</span>
+          <h2>Phân quyền bảo mật 2 tầng, Nhật ký &amp; Cổng Quản trị Tổng</h2>
+          <p class="subtitle">Đáp ứng đầy đủ yêu cầu vận hành thực tế cho nhiều phòng ban và quản trị viên toàn hệ thống</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">🔐 Phân quyền chặt chẽ ở cả Giao diện &amp; Máy chủ</div>
+            <ul class="clean">
+              <li><strong>4 vai trò trong từng ứng dụng:</strong>
+                <br />• <strong>Chủ sở hữu:</strong> Toàn quyền chỉnh sửa, chia sẻ và xóa ứng dụng.
+                <br />• <strong>Quản trị viên:</strong> Quản lý thành viên và dữ liệu.
+                <br />• <strong>Biên tập viên:</strong> Thêm, sửa dữ liệu nghiệp vụ.
+                <br />• <strong>Người xem:</strong> Chỉ xem bảng và báo cáo, không được sửa.
+              </li>
+              <li><strong>Thanh xem thử quyền:</strong> Chủ app có thể bấm xem trước giao diện dưới góc nhìn của từng vai trò.</li>
+              <li><strong>Nhật ký thao tác:</strong> Ghi lại rõ ai đã thêm, sửa hoặc xóa dữ liệu vào lúc nào.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🛠️ Cổng Quản trị Tổng (Dành cho Quản trị hệ thống)</div>
+            <ul class="clean">
+              <li><strong>Bảng tổng quan:</strong> Theo dõi tổng số người dùng, số ứng dụng đã tạo và lượng dữ liệu toàn sàn.</li>
+              <li><strong>Quản lý người dùng:</strong> Xem danh sách tài khoản và điều chỉnh quyền hạn hệ thống.</li>
+              <li><strong>Kiểm tra thiết kế ứng dụng:</strong> Xem trực tiếp cấu trúc JSON của bất kỳ ứng dụng nào để hỗ trợ kỹ thuật.</li>
+              <li><strong>Giám sát tài nguyên &amp; AI:</strong> Biểu đồ theo dõi tần suất sử dụng hệ thống và số lượt gọi AI theo ngày.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 10 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: LỘ TRÌNH DEMO LIVE -->
+    <section class="slide" data-title="Lộ trình Demo Trực tiếp 5 bước">
+      <div class="slide-header">
+        <div>
+          <span class="kicker">10 • Trình diễn trực tiếp</span>
+          <h2>5 bước Demo trực tiếp trên hệ thống thực tế</h2>
+          <p class="subtitle">Chuyển sang trình duyệt — minh họa toàn bộ vòng đời một ứng dụng từ lúc khởi tạo đến lúc quản trị</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-4" style="grid-template-columns:repeat(5, 1fr); gap:14px;">
+          <div class="step-card">
+            <div class="step-num">01</div>
+            <div class="card-title" style="font-size:15px;">Tạo App với AI</div>
+            <p style="font-size:13.2px; color:var(--text-body);">Gõ yêu cầu ngắn → Trợ lý AI hỏi làm rõ → Tạo phần mềm &amp; giới thiệu 10 mẫu có sẵn.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num" style="background:var(--violet);">02</div>
+            <div class="card-title" style="font-size:15px;">Xem &amp; Nhập liệu</div>
+            <p style="font-size:13.2px; color:var(--text-body);">Sinh dữ liệu mẫu → Xem Bảng, thử Form (VietQR, Chữ ký, GPS), kéo-thả Kanban &amp; Dashboard.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num" style="background:var(--emerald);">03</div>
+            <div class="card-title" style="font-size:15px;">Chia sẻ &amp; Excel</div>
+            <p style="font-size:13.2px; color:var(--text-body);">Mở link công khai không cần đăng nhập, xem mã QR, mã nhúng &amp; nhập/xuất Excel.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num" style="background:var(--amber);">04</div>
+            <div class="card-title" style="font-size:15px;">AI &amp; Nâng cấp</div>
+            <p style="font-size:13.2px; color:var(--text-body);">Chấm điểm chất lượng dữ liệu, AI nhận định xu hướng &amp; nâng cấp app không mất dữ liệu cũ.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num" style="background:var(--text-main);">05</div>
+            <div class="card-title" style="font-size:15px;">Phân quyền &amp; Quản trị</div>
+            <p style="font-size:13.2px; color:var(--text-body);">Phân 4 vai trò thành viên, xem nhật ký thao tác &amp; lướt qua Cổng Quản trị Tổng.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 11 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 12: KẾT QUẢ ĐẠT ĐƯỢC -->
+    <section class="slide" data-title="Kết quả đạt được & Kiểm chứng">
+      <div class="slide-header">
+        <div>
+          <span class="kicker emerald">11 • Tổng kết thực hiện</span>
+          <h2>Kết quả đạt được &amp; Kiểm chứng chất lượng</h2>
+          <p class="subtitle">Hệ thống đã hoàn thiện đầy đủ các phân hệ và vượt qua các bước kiểm tra kỹ thuật nghiêm ngặt</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-4" style="margin-bottom:18px;">
+          <div class="stat-card">
+            <div class="stat-num">11</div>
+            <div class="stat-label">Trang chức năng hoàn chỉnh<br />(Từ tạo app đến quản trị)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num" style="color:var(--violet);">10</div>
+            <div class="stat-label">Mẫu ứng dụng tiếng Việt<br />đa ngành nghề sẵn có</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num" style="color:var(--emerald);">11</div>
+            <div class="stat-label">Trường nhập liệu đặc thù<br />(VietQR, GPS, Chữ ký...)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num" style="color:var(--amber);">0</div>
+            <div class="stat-label">Lỗi kiểm tra kiểu dữ liệu<br />và biên dịch hệ thống</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">✅ Các giá trị đã kiểm chứng thực tế</div>
+          <ul class="clean">
+            <li><strong>Ổn định và an toàn:</strong> Mọi bản thiết kế AI tạo ra đều được kiểm duyệt chặt trước khi chạy, không bao giờ làm sập giao diện do lỗi cú pháp.</li>
+            <li><strong>Bảo toàn dữ liệu tuyệt đối:</strong> Thử nghiệm thêm/sửa trường nhiều lần liên tiếp, toàn bộ dữ liệu cũ vẫn hiển thị đầy đủ và chính xác.</li>
+            <li><strong>Thân thiện với người Việt:</strong> 100% nhãn hiển thị, thông báo lỗi, biểu mẫu và giải thích của AI đều sử dụng tiếng Việt tự nhiên, dễ hiểu.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 12 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 13: HẠN CHẾ & HƯỚNG PHÁT TRIỂN -->
+    <section class="slide" data-title="Hạn chế & Hướng phát triển">
+      <div class="slide-header">
+        <div>
+          <span class="kicker">12 • Đánh giá &amp; Mở rộng</span>
+          <h2>Hạn chế hiện tại &amp; Hướng phát triển trong tương lai</h2>
+          <p class="subtitle">Nhìn nhận khách quan những điểm cần cải thiện để hệ thống tiến tới quy mô doanh nghiệp lớn</p>
+        </div>
+      </div>
+
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card" style="border-top:4px solid var(--amber);">
+            <div class="card-title">⚠️ Hạn chế hiện tại</div>
+            <ul class="clean">
+              <li><strong>Chưa hỗ trợ tự viết công thức tính:</strong> Người dùng chưa thể tự gõ công thức tính toán tùy biến (như tính thuế, chiết khấu phức tạp) trực tiếp trên giao diện.</li>
+              <li><strong>Xử lý lượng dữ liệu cực lớn:</strong> Khi một ứng dụng có hàng trăm nghìn dòng dữ liệu JSONB, việc lọc và thống kê cần tối ưu thêm bộ nhớ đệm phía máy chủ.</li>
+              <li><strong>Tự động hóa đa bước:</strong> Mới dừng ở mức gửi thông báo sự kiện cơ bản, chưa có giao diện vẽ luồng tự động hóa nhiều bước.</li>
+            </ul>
+          </div>
+
+          <div class="card" style="border-top:4px solid var(--primary);">
+            <div class="card-title">🚀 Hướng phát triển tiếp theo</div>
+            <ul class="clean">
+              <li><strong>Bộ tính công thức an toàn:</strong> Cho phép người dùng viết công thức cộng/trừ/nhân/chia giữa các cột mà vẫn đảm bảo an toàn bảo mật.</li>
+              <li><strong>Tiện ích mở rộng cô lập:</strong> Cho phép lập trình viên nhúng thêm các thành phần giao diện riêng mà không ảnh hưởng hệ thống chính.</li>
+              <li><strong>Kết nối tự động hóa ngoài:</strong> Tự động gửi tin nhắn Zalo OA, Email hoặc đồng bộ dữ liệu sang các phần mềm kế toán, bán hàng khác.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 13 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 14: CẢM ƠN & Q&A -->
+    <section class="slide" data-title="Cảm ơn & Hỏi đáp">
+      <div class="slide-body" style="align-items:center; text-align:center;">
+        <span class="badge blue" style="margin-bottom:18px; font-size:13px;">KẾT THÚC PHẦN TRÌNH BÀY</span>
+        <h1 style="font-size:44px; margin-bottom:14px;">Trân trọng cảm ơn Quý thầy cô!</h1>
+        <p class="subtitle" style="font-size:17.5px; max-width:700px; margin:0 auto 28px;">
+          Rất mong nhận được những ý kiến đóng góp và câu hỏi phản biện từ Quý thầy cô trong Hội đồng để đồ án <strong>GenLCDP</strong> ngày càng hoàn thiện hơn.
+        </p>
+
+        <div class="grid-3" style="width:100%; max-width:860px;">
+          <div class="card">
+            <div class="meta-label">Sinh viên thực hiện</div>
+            <div class="meta-val" style="margin-top:6px;">Phan Quốc Tuấn</div>
+          </div>
+          <div class="card">
+            <div class="meta-label">Email liên hệ</div>
+            <div class="meta-val" style="margin-top:6px;">pqtuan2k4@gmail.com</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>GenLCDP • Nền tảng Low-Code tạo sinh ứng dụng quản trị</span>
+        <span>Slide 14 / 14</span>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="nav-bar" aria-label="Điều khiển slide">
+    <button class="nav-btn" id="prevBtn" title="Slide trước (←)">← Trước</button>
+    <span class="nav-counter" id="counter">01 / 14</span>
+    <button class="nav-btn" id="nextBtn" title="Slide tiếp (→ / Space)">Tiếp →</button>
+    <button class="nav-btn" id="gridBtn" title="Xem danh sách tất cả slide (G)">☰ Danh sách</button>
+    <button class="nav-btn" id="fsBtn" title="Toàn màn hình (F)">⛶ Toàn màn hình</button>
+  </nav>
+
+  <div class="overview-modal" id="overviewModal">
+    <div style="max-width:1120px; margin:0 auto 18px; display:flex; justify-content:space-between; align-items:center; color:#fff;">
+      <h2 style="color:#fff;">Danh sách 14 Slide — GenLCDP</h2>
+      <button class="nav-btn" id="closeOverview">✕ Đóng (Esc)</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const total = slides.length;
+    let current = 0;
+
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const counter = document.getElementById('counter');
+    const progressFill = document.getElementById('progressFill');
+    const gridBtn = document.getElementById('gridBtn');
+    const fsBtn = document.getElementById('fsBtn');
+    const overviewModal = document.getElementById('overviewModal');
+    const overviewGrid = document.getElementById('overviewGrid');
+    const closeOverview = document.getElementById('closeOverview');
+
+    function renderOverview() {
+      overviewGrid.innerHTML = '';
+      slides.forEach((s, i) => {
+        const item = document.createElement('div');
+        item.className = 'ov-item' + (i === current ? ' current' : '');
+        item.innerHTML = `<div class="ov-num">SLIDE ${String(i + 1).padStart(2, '0')}</div><div class="ov-title">${s.dataset.title || ''}</div>`;
+        item.onclick = () => {
+          goTo(i);
+          overviewModal.classList.remove('open');
+        };
+        overviewGrid.appendChild(item);
+      });
+    }
+
+    function goTo(index) {
+      if (index < 0 || index >= total) return;
+      slides[current].classList.remove('active');
+      current = index;
+      slides[current].classList.add('active');
+      counter.textContent = `${String(current + 1).padStart(2, '0')} / ${total}`;
+      progressFill.style.width = `${((current + 1) / total) * 100}%`;
+      prevBtn.disabled = current === 0;
+      nextBtn.disabled = current === total - 1;
+    }
+
+    prevBtn.onclick = () => goTo(current - 1);
+    nextBtn.onclick = () => goTo(current + 1);
+
+    gridBtn.onclick = () => {
+      renderOverview();
+      overviewModal.classList.add('open');
+    };
+    closeOverview.onclick = () => overviewModal.classList.remove('open');
+
+    fsBtn.onclick = () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    };
+
+    document.addEventListener('keydown', (e) => {
+      if (overviewModal.classList.contains('open')) {
+        if (e.key === 'Escape') overviewModal.classList.remove('open');
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        goTo(current + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        goTo(current - 1);
+      } else if (e.key.toLowerCase() === 'g') {
+        renderOverview();
+        overviewModal.classList.add('open');
+      } else if (e.key.toLowerCase() === 'f') {
+        fsBtn.click();
+      }
+    });
+
+    goTo(0);
+  </script>
+</body>
+</html>

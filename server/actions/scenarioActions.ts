@@ -70,8 +70,10 @@ export async function createDemoScenarioAction(
 
     const google = getGoogleAI();
     const { object } = await generateObject({
-      model: google("gemini-3.5-flash"),
+      model: google("gemini-3.5-flash-lite"),
       schema: AppSpecSchema,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(60_000),
       prompt: `Tạo một Application Specification hoàn chỉnh cho kịch bản demo sau:
 "${prompt}"
 

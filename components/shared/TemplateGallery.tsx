@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import {
   createAppFromTemplateAction,
-  generateMockDataAction,
+  generateAllMockDataAction,
 } from "@/server/actions/aiActions";
 import type { AppSpec, FieldSpec } from "@/lib/schemas/appSpecSchema";
 import { APP_TEMPLATES, type AppTemplate } from "@/lib/templates/appTemplates";
@@ -90,19 +90,15 @@ export const TemplateGallery: React.FC = () => {
           return;
         }
 
-        const entity = getFirstEntity(result.app.spec);
-        if (entity?.entityName) {
-          const mockResult = await generateMockDataAction(
-            result.app.appId,
-            entity.entityName,
-            5
-          );
-          if (!mockResult.success) {
-            setMessage(
-              mockResult.error ||
-                "Ứng dụng đã tạo nhưng chưa sinh được dữ liệu thử."
-            );
-          }
+        // Sinh dữ liệu mẫu cho TOÀN BỘ bảng theo thứ tự topological
+        // (cha trước → con sau, FK liên kết thực tế)
+        const mockResult = await generateAllMockDataAction(
+          result.app.appId,
+          5
+        );
+        if (!mockResult.success) {
+          // Vẫn chuyển trang ngay dù sinh data thất bại (app đã tạo thành công)
+          console.warn("Template mock data warning:", mockResult.error);
         }
 
         // Đóng preview nếu đang mở
@@ -217,7 +213,7 @@ export const TemplateGallery: React.FC = () => {
                   ) : (
                     <ArrowRight className="h-3.5 w-3.5 mr-1" />
                   )}
-                  {isActive ? "Đang tạo..." : "Dùng mẫu"}
+                  {isActive ? "Đang tạo & sinh dữ liệu..." : "Dùng mẫu"}
                 </Button>
               </div>
             </article>
@@ -424,7 +420,7 @@ export const TemplateGallery: React.FC = () => {
                     <Sparkles className="h-3.5 w-3.5 mr-1.5" />
                   )}
                   {activeTemplate === previewTemplate.id
-                    ? "Đang khởi tạo & Sinh dữ liệu..."
+                    ? "Đang tạo & sinh dữ liệu toàn hệ thống..."
                     : "Sử dụng mẫu này ngay (0 token)"}
                 </Button>
               </DialogFooter>

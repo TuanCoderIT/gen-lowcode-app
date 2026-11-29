@@ -36,6 +36,9 @@ import type { AppRole } from "@prisma/client";
 interface AppMembersModalProps {
   appId: string;
   canManage?: boolean;
+  trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const ROLE_LABELS: Record<
@@ -71,8 +74,12 @@ const ROLE_LABELS: Record<
 export const AppMembersModal: React.FC<AppMembersModalProps> = ({
   appId,
   canManage = true,
+  trigger,
+  open: controlledOpen,
+  onOpenChange: setControlledOpen,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const [members, setMembers] = useState<AppMemberItem[]>([]);
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -96,11 +103,20 @@ export const AppMembersModal: React.FC<AppMembersModalProps> = ({
     }
   };
 
+  const handleOpen = (nextOpen: boolean) => {
+    if (setControlledOpen) setControlledOpen(nextOpen);
+    else setInternalOpen(nextOpen);
+    if (nextOpen) {
+      loadMembers();
+    }
+  };
+
   useEffect(() => {
     if (isOpen) {
       loadMembers();
       setMessage(null);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, appId]);
 
   const handleInvite = (e: React.FormEvent) => {
@@ -145,18 +161,22 @@ export const AppMembersModal: React.FC<AppMembersModalProps> = ({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 border-slate-200/80 text-xs shadow-none dark:border-slate-700"
-        >
-          <Users className="h-3.5 w-3.5 mr-1 text-blue-600" />
-          <span className="hidden sm:inline">Thành viên</span>
-          <span className="sm:hidden">Nhóm</span>
-        </Button>
-      </DialogTrigger>
+    <Dialog open={isOpen} onOpenChange={handleOpen}>
+      {trigger !== null && (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 border-slate-200/80 text-xs shadow-none dark:border-slate-700"
+            >
+              <Users className="h-3.5 w-3.5 mr-1 text-blue-600" />
+              <span className="hidden sm:inline">Thành viên</span>
+              <span className="sm:hidden">Nhóm</span>
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
 
       <DialogContent className="max-w-xl max-h-[85vh] flex flex-col p-0 overflow-hidden sm:rounded-xl">
         {/* Header */}

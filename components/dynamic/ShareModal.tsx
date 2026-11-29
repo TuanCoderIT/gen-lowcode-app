@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Check, Copy, ExternalLink, QrCode, Share2 } from "lucide-react";
-import { QRCodeCanvas } from "qrcode.react";
+import { Check, Copy, ExternalLink, QrCode, Share2, Download } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,13 +46,66 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   const copyText = async (value: string, kind: "link" | "embed") => {
     if (!value) return;
+    let success = false;
     try {
-      await navigator.clipboard.writeText(value);
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        success = true;
+      }
+    } catch {
+      success = false;
+    }
+
+    if (!success) {
+      try {
+        const textArea = document.createElement("textarea");
+        textArea.value = value;
+        textArea.style.position = "fixed";
+        textArea.style.opacity = "0";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textArea);
+        success = true;
+      } catch {
+        success = false;
+      }
+    }
+
+    if (success) {
       setCopied(kind);
       window.setTimeout(() => setCopied(null), 1800);
-    } catch {
-      setCopied(null);
     }
+  };
+
+  const downloadQRCode = () => {
+    if (!shareUrl) return;
+    const svgElement = document.getElementById("qr-code-svg") as SVGSVGElement | null;
+    if (!svgElement) return;
+
+    const svgData = new XMLSerializer().serializeToString(svgElement);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const img = new Image();
+
+    img.onload = () => {
+      canvas.width = 512;
+      canvas.height = 512;
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.drawImage(img, 32, 32, 448, 448);
+        const pngUrl = canvas.toDataURL("image/png");
+        const downloadLink = document.createElement("a");
+        downloadLink.href = pngUrl;
+        downloadLink.download = `qrcode_${appId}.png`;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        document.body.removeChild(downloadLink);
+      }
+    };
+    img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgData)))}`;
   };
 
   return (
@@ -94,18 +147,22 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         </div>
 
         {tab === "link" ? (
-          <div className="space-y-5">
-            <div className="flex items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-950">
-              <span className="min-w-0 flex-1 truncate px-2 text-xs text-slate-600 dark:text-slate-300">
-                {shareUrl || "Đang tạo link..."}
-              </span>
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50 p-1.5 dark:border-slate-800 dark:bg-slate-950">
+              <input
+                type="text"
+                readOnly
+                value={shareUrl || "Đang tạo link..."}
+                onClick={(e) => e.currentTarget.select()}
+                className="min-w-0 flex-1 bg-transparent px-2 text-xs text-slate-700 outline-none select-all dark:text-slate-300"
+              />
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => copyText(shareUrl, "link")}
                 disabled={!shareUrl}
-                className="shrink-0 bg-white dark:bg-slate-900"
+                className="shrink-0 bg-white shadow-xs dark:bg-slate-900"
               >
                 {copied === "link" ? (
                   <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -115,34 +172,54 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 {copied === "link" ? "Đã sao chép" : "Sao chép"}
               </Button>
             </div>
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-              {shareUrl ? (
-                <QRCodeCanvas
-                  value={shareUrl}
-                  size={192}
-                  includeMargin
-                  bgColor="#ffffff"
-                  fgColor="#0f172a"
-                  level="M"
-                />
-              ) : (
-                <div className="flex h-48 w-48 items-center justify-center text-slate-400">
-                  <QrCode className="h-8 w-8 animate-pulse" />
-                </div>
-              )}
-              <p className="text-xs text-slate-500">Quét mã bằng camera điện thoại</p>
+
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-5 dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-700 dark:bg-white">
+                {shareUrl ? (
+                  <QRCodeSVG
+                    id="qr-code-svg"
+                    value={shareUrl}
+                    size={170}
+                    marginSize={1}
+                    bgColor="#ffffff"
+                    fgColor="#0f172a"
+                    level="M"
+                  />
+                ) : (
+                  <div className="flex h-[170px] w-[170px] items-center justify-center text-slate-400">
+                    <QrCode className="h-8 w-8 animate-pulse" />
+                  </div>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">Quét mã bằng camera điện thoại để mở form</p>
+              
+              <div className="flex w-full gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={downloadQRCode}
+                  disabled={!shareUrl}
+                  className="flex-1 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5 mr-1.5" />
+                  Tải mã QR (PNG)
+                </Button>
+                {shareUrl && (
+                  <Button
+                    asChild
+                    variant="default"
+                    size="sm"
+                    className="flex-1 bg-slate-900 text-xs text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
+                  >
+                    <a href={shareUrl} target="_blank" rel="noreferrer">
+                      Mở biểu mẫu
+                      <ExternalLink className="h-3.5 w-3.5 ml-1.5" />
+                    </a>
+                  </Button>
+                )}
+              </div>
             </div>
-            {shareUrl && (
-              <a
-                href={shareUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex w-full items-center justify-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white"
-              >
-                Mở biểu mẫu công khai
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
           </div>
         ) : (
           <div className="space-y-3">

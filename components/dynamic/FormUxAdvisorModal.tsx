@@ -17,6 +17,9 @@ import {
 interface FormUxAdvisorModalProps {
   appSpec: AppSpec;
   onApply: (instructionPrompt: string) => void;
+  trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 function buildInstructionPrompt(advice: FormUxAdvice) {
@@ -28,8 +31,13 @@ ${JSON.stringify(advice, null, 2)}`;
 export const FormUxAdvisorModal: React.FC<FormUxAdvisorModalProps> = ({
   appSpec,
   onApply,
+  trigger,
+  open: controlledOpen,
+  onOpenChange: setControlledOpen,
 }) => {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = setControlledOpen || setInternalOpen;
   const [advice, setAdvice] = useState<FormUxAdvice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
@@ -63,17 +71,21 @@ export const FormUxAdvisorModal: React.FC<FormUxAdvisorModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="border-slate-200/80 text-xs shadow-none dark:border-slate-700"
-        >
-          <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
-          🪄 Tối ưu UX Form
-        </Button>
-      </DialogTrigger>
+      {trigger !== null && (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="border-slate-200/80 text-xs shadow-none dark:border-slate-700"
+            >
+              <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+              🪄 Tối ưu UX Form
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-slate-900 dark:text-slate-100">

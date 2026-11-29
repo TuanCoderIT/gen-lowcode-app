@@ -12,6 +12,11 @@ import {
   EntitySpec,
   FieldSpec,
 } from "@/lib/schemas/appSpecSchema";
+import {
+  sanitizeAppSpecRelations,
+  sanitizeAppSpecStructure,
+  sortEntitiesByDependency,
+} from "@/lib/relations/relationUtils";
 import { prisma } from "@/server/db/prisma";
 import { requireAppRole } from "@/server/security/rbac";
 
@@ -103,6 +108,10 @@ export async function createAppFromTemplateAction(templateSpec: AppSpec): Promis
   }
 }
 
+function sanitizeGeneratedAppSpec(spec: AppSpec): AppSpec {
+  return sanitizeAppSpecStructure(spec);
+}
+
 export async function generateAppAction(prompt: string): Promise<{
   success: boolean;
   app?: {
@@ -121,27 +130,34 @@ export async function generateAppAction(prompt: string): Promise<{
 
     const google = getGoogleAI();
 
-    const { object: appSpec } = await generateObject({
-      model: google("gemini-3.5-flash"),
+    const { object: rawAppSpec } = await generateObject({
+      model: google("gemini-3.6-flash"),
       schema: AppSpecSchema,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(60_000),
       prompt: `You are an expert Enterprise Data Architect.
 Create a structured JSON Application Specification based on user requirements:
 "${prompt}"
 
 STRICT RULES:
 1. Field names must be snake_case (e.g., full_name, created_at, phone_number).
-2. Data types allowed: "string", "number", "boolean", "date", "textarea", "currency", "phone", "multiselect", "rating", "address", "file".
-3. Components allowed: "TextInput", "NumberInput", "EmailInput", "Select", "DatePicker", "Checkbox", "Textarea", "CurrencyInput", "PhoneInput", "MultiSelect", "Rating", "AddressInput", "FileUpload".
+2. Data types allowed: "string", "number", "boolean", "date", "textarea", "currency", "phone", "multiselect", "rating", "address", "file", "signature", "vietqr", "location".
+3. Components allowed: "TextInput", "NumberInput", "EmailInput", "Select", "DatePicker", "Checkbox", "Textarea", "CurrencyInput", "PhoneInput", "MultiSelect", "Rating", "AddressInput", "FileUpload", "SignaturePad", "VietQRInput", "LocationPicker".
 4. If component is "Select" or "MultiSelect", provide options array with { label, value }.
+   If component is "VietQRInput", you may optionally provide vietqrConfig ({ bankId, accountNo, accountName, amountField, descriptionField }) where amountField references a CurrencyInput/NumberInput fieldName in the same entity.
 5. Provide a realistic appId starting with app_ (e.g., app_customer_crm).
 6. Choose the visual theme that best matches the application's domain from exactly one of: "blue", "emerald", "violet", "amber", "rose".
 7. Set isPublic to false only for internal fields that should stay out of the public form. Keep it true for fields suitable for public data collection.
 8. Keep savedViews omitted for a new app until the user creates a saved view in the app UI.
-9. Use visibleWhen for simple conditional fields and relation for entity lookups only when the prompt clearly requires them.
+9. Omit optional properties ("relation", "visibleWhen", "validation", "placeholder", "defaultValue") completely when not needed. NEVER output empty strings "" for "relation.targetEntity" or "relation.displayField". Use "relation" only when linking to another entity in the entities array.
 10. Use publicForm only when the prompt asks for an expiring public form, a thank-you message, or duplicate prevention.
 11. Use workflow for explicit status transition requirements and set locale defaults to vi, VND, Asia/Ho_Chi_Minh, DD/MM/YYYY unless the user requests another locale.
+12. Keep multi-entity schemas concise (5-8 key fields per entity) so the full specification generates cleanly.
+13. When an entity references another entity (e.g. Student -> Class, Class -> Teacher, Order -> Customer), ALWAYS set "relation": { "targetEntity": "<ExactParentEntityName>", "displayField": "<ParentDisplayFieldName>" } on the foreign-key field (with component "Select" or "TextInput") and order entities from parent to child.
 `,
     });
+
+    const appSpec = sanitizeGeneratedAppSpec(rawAppSpec);
 
     // Check unique appId
     let targetAppId = appSpec.appId;
@@ -236,9 +252,11 @@ export async function refineAppAction(
     const currentSpec = AppSpecSchema.parse(currentApp.spec) as AppSpec;
     const google = getGoogleAI();
 
-    const { object: updatedSpec } = await generateObject({
-      model: google("gemini-3.5-flash"),
+    const { object: rawUpdatedSpec } = await generateObject({
+      model: google("gemini-3.6-flash"),
       schema: AppSpecSchema,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(60_000),
       prompt: `You are an expert Enterprise Data Architect.
 You need to update an existing Application Specification based on a user's refinement request.
 
@@ -256,12 +274,16 @@ CRITICAL RULES:
 5. Preserve the existing theme unless the user explicitly requests a visual style change. If a style change is requested, choose exactly one theme from "blue", "emerald", "violet", "amber", or "rose".
 6. Preserve existing isPublic flags unless the refinement request explicitly changes public form visibility.
 7. Preserve the existing savedViews configuration unless the refinement request explicitly asks to change saved views.
-8. Preserve visibleWhen and relation metadata unless the refinement request explicitly changes those relationships or conditions.
+8. Preserve visibleWhen and relation metadata unless the refinement request explicitly asks to add, change, or REMOVE a relationship.
 9. Preserve publicForm settings unless the refinement request explicitly asks to change public sharing behavior.
 10. Preserve workflow and locale settings unless the refinement request explicitly asks to change them.
+11. NEVER create a duplicate fieldName or add a redundant column with a similar label/purpose when an existing field already covers it. To fix a misconfigured column (e.g. wrong label, wrong component, missing Select options, or accidental relation), UPDATE the existing field in-place while preserving its fieldName.
+12. Every Select or MultiSelect field without a "relation" MUST have a non-empty "options" array with unique non-empty "value" strings.
+13. If the request asks to remove a relation from a field or convert a column to a status Select list, you MUST omit the "relation" property completely on that field and provide non-empty "options".
 `,
     });
 
+    const updatedSpec = sanitizeGeneratedAppSpec(rawUpdatedSpec);
     // Ensure appId remains identical
     updatedSpec.appId = appId;
     if (currentSpec.savedViews && !updatedSpec.savedViews) {
@@ -276,6 +298,59 @@ CRITICAL RULES:
         spec: updatedSpec as unknown as Prisma.InputJsonValue,
       },
     });
+
+    // Làm sạch dữ liệu cũ nếu có field vừa chuyển từ relation -> Select với options
+    for (const newEntity of updatedSpec.entities) {
+      const oldEntity = currentSpec.entities.find(
+        (e) => e.entityName === newEntity.entityName
+      );
+      if (!oldEntity) continue;
+
+      const convertedFields = newEntity.fields.filter((newField) => {
+        const oldField = oldEntity.fields.find(
+          (f) => f.fieldName === newField.fieldName
+        );
+        return (
+          Boolean(oldField?.relation) &&
+          !newField.relation &&
+          newField.component === "Select" &&
+          Boolean(newField.options?.length)
+        );
+      });
+
+      if (convertedFields.length === 0) continue;
+
+      const existingRecords = await prisma.appDataRecord.findMany({
+        where: { appId, entityName: newEntity.entityName },
+        select: { id: true, data: true },
+      });
+
+      await Promise.all(
+        existingRecords.map(async (rec, idx) => {
+          const recData = { ...(rec.data as Record<string, unknown>) };
+          let changed = false;
+
+          for (const field of convertedFields) {
+            const validValues = (field.options || []).map((o) => o.value);
+            const currentVal = recData[field.fieldName];
+            if (
+              validValues.length > 0 &&
+              (typeof currentVal !== "string" || !validValues.includes(currentVal))
+            ) {
+              recData[field.fieldName] = validValues[idx % validValues.length];
+              changed = true;
+            }
+          }
+
+          if (changed) {
+            await prisma.appDataRecord.update({
+              where: { id: rec.id },
+              data: { data: recData as unknown as Prisma.InputJsonValue },
+            });
+          }
+        })
+      );
+    }
 
     try {
       await prisma.appDataRecord.create({
@@ -306,60 +381,337 @@ CRITICAL RULES:
   }
 }
 
+/**
+ * Xóa ứng dụng do chính chủ sở hữu (OWNER) hoặc Super Admin thực hiện.
+ * Prisma Cascade sẽ tự động xóa app_data_records và app_members liên quan.
+ */
+export async function deleteAppAction(appId: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  try {
+    const authCheck = await requireAppRole(appId, "OWNER");
+    if (!authCheck.authorized) {
+      return {
+        success: false,
+        error:
+          authCheck.error ||
+          "Chỉ chủ sở hữu (Owner) của ứng dụng mới có quyền xóa ứng dụng này.",
+      };
+    }
+
+    const existingApp = await prisma.appDefinition.findUnique({
+      where: { appId },
+      select: { appId: true },
+    });
+
+    if (!existingApp) {
+      return {
+        success: false,
+        error: "Ứng dụng không tồn tại hoặc đã bị xóa trước đó.",
+      };
+    }
+
+    await prisma.appDefinition.delete({
+      where: { appId },
+    });
+
+    revalidatePath("/");
+    revalidatePath("/profile");
+    revalidatePath("/admin");
+    revalidatePath("/admin/apps");
+
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("deleteAppAction error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Không thể xóa ứng dụng.",
+    };
+  }
+}
+
 type MockDataActionResult = {
   success: boolean;
   count?: number;
+  seededEntities?: string[];
   error?: string;
 };
 
-function getMockFieldSchema(field: FieldSpec) {
+type RelationOptionEntry = {
+  id: string;
+  label: string;
+};
+
+function getMockFieldSchema(
+  field: FieldSpec,
+  relationOptions?: RelationOptionEntry[]
+) {
   let schema: z.ZodTypeAny;
 
-  if (field.component === "Select" && field.options?.length) {
+  if (field.relation && relationOptions && relationOptions.length > 0) {
+    // Dùng z.string() thay vì z.enum(50 UUIDs) để tránh lỗi Gemini "too many states for serving"
+    schema = z.string();
+  } else if (
+    field.component === "Select" &&
+    field.options?.length &&
+    field.options.length <= 8
+  ) {
     const optionValues = field.options.map((option) => option.value);
     schema = z.enum(optionValues as [string, ...string[]]);
   } else {
     switch (field.dataType) {
       case "number":
+      case "currency":
+      case "rating":
         schema = z.number();
         break;
       case "boolean":
         schema = z.boolean();
         break;
       case "date":
-        schema = z.string().describe("ISO 8601 date string");
+        schema = z.string();
         break;
+      case "location":
+        schema = z.object({
+          lat: z.number(),
+          lng: z.number(),
+          address: z.string().optional(),
+        });
+        break;
+      case "signature":
+      case "vietqr":
       default:
         schema = z.string();
     }
   }
 
-  const description = [
-    field.label,
-    field.component === "Select" && field.options?.length
-      ? `Choose one of: ${field.options
-          .map((option) => `${option.value} (${option.label})`)
-          .join(", ")}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(". ");
-
-  schema = schema.describe(description);
-  return field.required ? schema : schema.optional();
+  schema = schema.describe(field.label);
+  return field.required || (field.relation && relationOptions?.length)
+    ? schema
+    : schema.optional();
 }
 
-function buildMockDataSchema(entity: EntitySpec) {
+function buildMockDataSchema(
+  entity: EntitySpec,
+  relationOptionsMap: Record<string, RelationOptionEntry[]>
+) {
   const shape = Object.fromEntries(
-    entity.fields.map((field) => [field.fieldName, getMockFieldSchema(field)])
+    entity.fields.map((field) => [
+      field.fieldName,
+      getMockFieldSchema(field, relationOptionsMap[field.fieldName]),
+    ])
   );
   return z.object(shape);
 }
 
+async function loadParentRelationOptions(
+  appId: string,
+  appSpec: AppSpec,
+  entity: EntitySpec,
+  countPerParent: number,
+  visitedEntities: Set<string>,
+  seededEntities: string[]
+): Promise<Record<string, RelationOptionEntry[]>> {
+  const relationOptionsMap: Record<string, RelationOptionEntry[]> = {};
+
+  for (const field of entity.fields) {
+    if (!field.relation) continue;
+    const { targetEntity, displayField } = field.relation;
+
+    let parentRecords = await prisma.appDataRecord.findMany({
+      where: { appId, entityName: targetEntity },
+      select: { id: true, data: true },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+
+    // Nếu bảng cha chưa có dữ liệu và chưa được duyệt trong nhánh đệ quy hiện tại -> sinh bảng cha trước
+    if (parentRecords.length === 0 && !visitedEntities.has(targetEntity)) {
+      const childSeedResult = await seedEntityMockData(
+        appId,
+        appSpec,
+        targetEntity,
+        countPerParent,
+        visitedEntities,
+        seededEntities
+      );
+      if (childSeedResult.success) {
+        parentRecords = await prisma.appDataRecord.findMany({
+          where: { appId, entityName: targetEntity },
+          select: { id: true, data: true },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        });
+      }
+    }
+
+    relationOptionsMap[field.fieldName] = parentRecords.map((record) => {
+      const recordData = (record.data as Record<string, unknown>) || {};
+      return {
+        id: record.id,
+        label: String(recordData[displayField] ?? record.id),
+      };
+    });
+  }
+
+  return relationOptionsMap;
+}
+
+async function seedEntityMockData(
+  appId: string,
+  appSpec: AppSpec,
+  entityName: string,
+  count: number,
+  visitedEntities: Set<string>,
+  seededEntities: string[]
+): Promise<{ success: boolean; count: number; error?: string }> {
+  if (visitedEntities.has(entityName)) {
+    return { success: true, count: 0 };
+  }
+  visitedEntities.add(entityName);
+
+  const entity = appSpec.entities.find(
+    (candidate) => candidate.entityName === entityName
+  );
+  if (!entity) {
+    return {
+      success: false,
+      count: 0,
+      error: `Không tìm thấy entity ${entityName} trong ứng dụng ${appId}`,
+    };
+  }
+  if (entity.fields.length === 0) {
+    return {
+      success: false,
+      count: 0,
+      error: "Entity phải có ít nhất một field để sinh dữ liệu mẫu",
+    };
+  }
+
+  const relationOptionsMap = await loadParentRelationOptions(
+    appId,
+    appSpec,
+    entity,
+    count,
+    visitedEntities,
+    seededEntities
+  );
+
+  const google = getGoogleAI();
+  const rowSchema = buildMockDataSchema(entity, relationOptionsMap);
+  const { object: rawRows } = await generateObject({
+    model: google("gemini-3.5-flash-lite"),
+    // Không ép .length(count) trong JSON Schema để tránh lỗi "too many states for serving" của Gemini
+    schema: z.array(rowSchema),
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(60_000),
+    prompt: `Generate ${count} realistic and varied sample records for the ${entity.displayName || entity.entityName} entity in a Vietnamese application.
+
+Entity fields and constraints:
+${JSON.stringify(
+  entity.fields.map((f) => ({
+    fieldName: f.fieldName,
+    label: f.label,
+    dataType: f.dataType,
+    component: f.component,
+    required: f.required,
+    options: f.options,
+  })),
+  null,
+  2
+)}
+
+Parent relation options (use these exact record IDs for relation fields):
+${JSON.stringify(
+  Object.fromEntries(
+    Object.entries(relationOptionsMap).map(([k, v]) => [k, v.slice(0, 10)])
+  ),
+  null,
+  2
+)}
+
+Rules:
+- Return exactly ${count} records.
+- Use natural, realistic values that match each field's data type and label.
+- Keep Select values exactly equal to one of the declared option values.
+- For relation fields with available parent options, MUST set the exact parent record "id" and distribute across available parents.
+- When a Select field represents status or workflow, distribute records across its options as evenly as possible.
+- Use ISO 8601 dates for date fields.
+- For signature fields, return an empty string "".
+- Keep records varied and internally consistent.
+`,
+  });
+
+  if (!rawRows || rawRows.length === 0) {
+    return {
+      success: false,
+      count: 0,
+      error: "AI không trả về dữ liệu mẫu nào.",
+    };
+  }
+
+  // Hậu xử lý: đảm bảo relation & Select luôn hợp lệ 100% và giới hạn đúng count
+  const generatedRows = rawRows.slice(0, count).map((row, rowIndex) => {
+    const normalizedRow: Record<string, unknown> = { ...row };
+    for (const field of entity.fields) {
+      if (field.dataType === "signature" || field.component === "SignaturePad") {
+        normalizedRow[field.fieldName] = "";
+      }
+      const relOpts = relationOptionsMap[field.fieldName];
+      if (field.relation && relOpts && relOpts.length > 0) {
+        const currentVal = String(normalizedRow[field.fieldName] ?? "");
+        const isValidId = relOpts.some((opt) => opt.id === currentVal);
+        if (!isValidId) {
+          normalizedRow[field.fieldName] =
+            relOpts[rowIndex % relOpts.length].id;
+        }
+      }
+      if (
+        field.component === "Select" &&
+        !field.relation &&
+        field.options?.length
+      ) {
+        const currentVal = normalizedRow[field.fieldName];
+        const isValidOpt = field.options.some((opt) => opt.value === currentVal);
+        if (!isValidOpt && field.required) {
+          normalizedRow[field.fieldName] =
+            field.options[rowIndex % field.options.length].value;
+        }
+      }
+    }
+    return normalizedRow;
+  });
+
+  const rows = generatedRows.map((row, index) => {
+    const parsedRow = rowSchema.parse(row) as Record<string, unknown>;
+    for (const field of entity.fields) {
+      if (!field.relation) continue;
+      const options = relationOptionsMap[field.fieldName];
+      if (!options?.length) continue;
+      const currentVal = parsedRow[field.fieldName];
+      if (!options.some((opt) => opt.id === currentVal)) {
+        parsedRow[field.fieldName] = options[index % options.length].id;
+      }
+    }
+    return parsedRow;
+  });
+
+  const result = await prisma.appDataRecord.createMany({
+    data: rows.map((data) => ({
+      appId,
+      entityName,
+      data: data as Prisma.InputJsonValue,
+    })),
+  });
+
+  seededEntities.push(entity.displayName || entity.entityName);
+  return { success: true, count: result.count };
+}
+
 /**
  * Generate realistic demo records for an entity and persist them in one batch.
- * The action intentionally uses the entity's metadata to keep generated data
- * compatible with the dynamic form and table components.
+ * Automatically seeds missing parent entities first so relation foreign keys stay valid.
  */
 export async function generateMockDataAction(
   appId: string,
@@ -387,70 +739,96 @@ export async function generateMockDataAction(
       return { success: false, error: `Không tìm thấy ứng dụng ${appId}` };
     }
 
-    const appSpec = AppSpecSchema.parse(currentApp.spec) as AppSpec;
-    const entity = appSpec.entities.find(
-      (candidate) => candidate.entityName === entityName
+    const appSpec = sanitizeAppSpecRelations(
+      AppSpecSchema.parse(currentApp.spec) as AppSpec
     );
-    if (!entity) {
-      return {
-        success: false,
-        error: `Không tìm thấy entity ${entityName} trong ứng dụng ${appId}`,
-      };
+    const visitedEntities = new Set<string>();
+    const seededEntities: string[] = [];
+
+    const seedResult = await seedEntityMockData(
+      appId,
+      appSpec,
+      entityName,
+      count,
+      visitedEntities,
+      seededEntities
+    );
+
+    if (!seedResult.success) {
+      return { success: false, error: seedResult.error };
     }
-    if (entity.fields.length === 0) {
-      return {
-        success: false,
-        error: "Entity phải có ít nhất một field để sinh dữ liệu mẫu",
-      };
-    }
-
-    const google = getGoogleAI();
-    const rowSchema = buildMockDataSchema(entity);
-    const { object: generatedRows } = await generateObject({
-      model: google("gemini-3.5-flash"),
-      schema: z.array(rowSchema).length(count),
-      prompt: `Generate ${count} realistic and varied sample records for the ${entity.displayName || entity.entityName} entity in a Vietnamese application.
-
-Entity fields and constraints:
-${JSON.stringify(entity.fields, null, 2)}
-
-Rules:
-- Return exactly ${count} records.
-- Use natural, realistic values that match each field's data type and label.
-- Keep Select values exactly equal to one of the declared option values.
-- When a Select field represents status or workflow, distribute records across its options as evenly as possible.
-- Use ISO 8601 dates for date fields.
-- Keep records varied and internally consistent.
-`,
-    });
-
-    if (generatedRows.length !== count) {
-      return {
-        success: false,
-        error: `AI returned ${generatedRows.length} records instead of ${count}`,
-      };
-    }
-
-    const rows = generatedRows.map((row) =>
-      rowSchema.parse(row)
-    ) as Array<Record<string, unknown>>;
-
-    const result = await prisma.appDataRecord.createMany({
-      data: rows.map((data) => ({
-        appId,
-        entityName,
-        data: data as Prisma.InputJsonValue,
-      })),
-    });
 
     revalidatePath(`/app/${appId}`);
-    return { success: true, count: result.count };
+    return {
+      success: true,
+      count: seedResult.count,
+      seededEntities,
+    };
   } catch (error: unknown) {
     console.error("generateMockDataAction error:", error);
     const message =
       error instanceof Error
         ? error.message
         : "Không thể sinh dữ liệu mẫu";
+    return { success: false, error: message };
+  }
+}
+
+/**
+ * Sinh dữ liệu mẫu đồng bộ cho toàn bộ bảng theo đúng thứ tự Topo (cha trước, con sau),
+ * đảm bảo toàn bộ khóa ngoại giữa các bảng liên kết thật với nhau.
+ */
+export async function generateAllMockDataAction(
+  appId: string,
+  countPerEntity = 5
+): Promise<MockDataActionResult> {
+  try {
+    if (!appId?.trim()) {
+      return { success: false, error: "Thiếu mã ứng dụng" };
+    }
+    const currentApp = await prisma.appDefinition.findUnique({
+      where: { appId },
+    });
+    if (!currentApp) {
+      return { success: false, error: `Không tìm thấy ứng dụng ${appId}` };
+    }
+
+    const appSpec = sanitizeAppSpecRelations(
+      AppSpecSchema.parse(currentApp.spec) as AppSpec
+    );
+    const orderedEntities = sortEntitiesByDependency(appSpec.entities);
+    const visitedEntities = new Set<string>();
+    const seededEntities: string[] = [];
+    let totalCount = 0;
+
+    for (const entity of orderedEntities) {
+      if (visitedEntities.has(entity.entityName)) continue;
+      const res = await seedEntityMockData(
+        appId,
+        appSpec,
+        entity.entityName,
+        countPerEntity,
+        visitedEntities,
+        seededEntities
+      );
+      if (!res.success) {
+        return { success: false, error: res.error };
+      }
+      totalCount += res.count;
+    }
+
+    revalidatePath(`/app/${appId}`);
+    return {
+      success: true,
+      count: totalCount,
+      seededEntities,
+    };
+  } catch (error: unknown) {
+    console.error("generateAllMockDataAction error:", error);
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Không thể sinh dữ liệu mẫu toàn bộ bảng";
     return { success: false, error: message };
   }
 }

@@ -6,6 +6,8 @@ import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db/prisma";
+import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
+import { getReferencingFields } from "@/lib/relations/relationUtils";
 import { triggerAppWebhook } from "@/server/services/triggerWebhook";
 import { checkPublicFormRateLimit } from "@/server/security/rateLimiter";
 import { logger } from "@/server/services/logger";
@@ -249,6 +251,95 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
   }
 }
 
+async function validateRelationReferences(
+  appId: string,
+  entityName: string,
+  data: Record<string, unknown>
+): Promise<{ valid: boolean; error?: string }> {
+  if (entityName === "__system_audit") return { valid: true };
+
+  const appDef = await prisma.appDefinition.findUnique({
+    where: { appId },
+    select: { spec: true },
+  });
+  if (!appDef) return { valid: true };
+
+  const parsedSpec = AppSpecSchema.safeParse(appDef.spec);
+  if (!parsedSpec.success) return { valid: true };
+
+  const entity = parsedSpec.data.entities.find(
+    (item) => item.entityName === entityName
+  );
+  if (!entity) return { valid: true };
+
+  for (const field of entity.fields) {
+    if (!field.relation) continue;
+    const rawValue = data[field.fieldName];
+    if (rawValue === undefined || rawValue === null || rawValue === "") {
+      continue;
+    }
+
+    const targetId = String(rawValue);
+    const targetRecord = await prisma.appDataRecord.findFirst({
+      where: {
+        id: targetId,
+        appId,
+        entityName: field.relation.targetEntity,
+      },
+      select: { id: true },
+    });
+
+    if (!targetRecord) {
+      return {
+        valid: false,
+        error: `Bản ghi liên kết cho "${field.label}" không tồn tại trong bảng ${field.relation.targetEntity}.`,
+      };
+    }
+  }
+
+  return { valid: true };
+}
+
+async function checkDeleteReferentialIntegrity(
+  appId: string,
+  entityName: string,
+  recordId: string
+): Promise<{ allowed: boolean; error?: string }> {
+  if (entityName === "__system_audit") return { allowed: true };
+
+  const appDef = await prisma.appDefinition.findUnique({
+    where: { appId },
+    select: { spec: true },
+  });
+  if (!appDef) return { allowed: true };
+
+  const parsedSpec = AppSpecSchema.safeParse(appDef.spec);
+  if (!parsedSpec.success) return { allowed: true };
+
+  const referencingFields = getReferencingFields(parsedSpec.data, entityName);
+  for (const ref of referencingFields) {
+    const refCount = await prisma.appDataRecord.count({
+      where: {
+        appId,
+        entityName: ref.entityName,
+        data: {
+          path: [ref.fieldName],
+          equals: recordId,
+        },
+      },
+    });
+
+    if (refCount > 0) {
+      return {
+        allowed: false,
+        error: `Không thể xóa bản ghi này vì đang có ${refCount} bản ghi ở bảng "${ref.displayName}" tham chiếu tới (${ref.fieldLabel}).`,
+      };
+    }
+  }
+
+  return { allowed: true };
+}
+
 export async function createRecord(
   appId: string,
   entityName: string,
@@ -266,6 +357,15 @@ export async function createRecord(
       }
       currentUserId = authCheck.userId;
       effectiveRole = authCheck.role || effectiveRole;
+
+      const relationCheck = await validateRelationReferences(
+        appId,
+        entityName,
+        data
+      );
+      if (!relationCheck.valid) {
+        return { success: false, error: relationCheck.error };
+      }
     }
 
     const newRecord = await prisma.appDataRecord.create({
@@ -333,6 +433,15 @@ export async function updateRecord(
       }
       currentUserId = authCheck.userId;
       effectiveRole = authCheck.role || effectiveRole;
+
+      const relationCheck = await validateRelationReferences(
+        appId,
+        entityName,
+        data
+      );
+      if (!relationCheck.valid) {
+        return { success: false, error: relationCheck.error };
+      }
     }
 
     await prisma.appDataRecord.updateMany({
@@ -395,6 +504,15 @@ export async function deleteRecord(
         return { success: false, error: authCheck.error };
       }
       effectiveRole = authCheck.role || effectiveRole;
+
+      const integrityCheck = await checkDeleteReferentialIntegrity(
+        appId,
+        entityName,
+        id
+      );
+      if (!integrityCheck.allowed) {
+        return { success: false, error: integrityCheck.error };
+      }
     }
 
     await prisma.appDataRecord.deleteMany({
