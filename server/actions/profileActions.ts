@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { mkdir, writeFile } from "fs/promises";
 import path from "path";
+import { FileStorageError, storeFile } from "@/server/services/fileStorage";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { auth } from "@/server/security/auth";
 import { prisma } from "@/server/db/prisma";
 import { logger } from "@/server/services/logger";
+import { resolveUploadType } from "@/lib/uploads/allowedFiles";
 
 const UpdateProfileSchema = z.object({
   name: z
@@ -257,48 +258,10 @@ export async function uploadAvatarAction(formData: FormData): Promise<{
   }
 
   try {
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
+    const buffer = Buffer.from(await file.arrayBuffer());
     const uniqueName = `avatar_${session.user.id}_${Date.now()}${ext}`;
-
-    const supabaseUrl =
-      process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const storageBucket =
-      process.env.SUPABASE_STORAGE_BUCKET || "genlcdp-uploads";
-
-    let publicUrl = "";
-
-    if (supabaseUrl && supabaseServiceKey) {
-      try {
-        const objectPath = `avatars/${uniqueName}`;
-        const uploadEndpoint = `${supabaseUrl.replace(/\/+$/, "")}/storage/v1/object/${storageBucket}/${objectPath}`;
-
-        const uploadRes = await fetch(uploadEndpoint, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${supabaseServiceKey}`,
-            "Content-Type": file.type || "image/png",
-          },
-          body: buffer,
-        });
-
-        if (uploadRes.ok) {
-          publicUrl = `${supabaseUrl.replace(/\/+$/, "")}/storage/v1/object/public/${storageBucket}/${objectPath}`;
-        }
-      } catch (cloudErr) {
-        logger.warn("Supabase avatar upload failed, falling back to local", {
-          error: String(cloudErr),
-        });
-      }
-    }
-
-    if (!publicUrl) {
-      const uploadDir = path.join(process.cwd(), "public", "uploads", "avatars");
-      await mkdir(uploadDir, { recursive: true });
-      await writeFile(path.join(uploadDir, uniqueName), buffer);
-      publicUrl = `/uploads/avatars/${uniqueName}`;
-    }
+    const contentType = resolveUploadType(uniqueName)?.contentType ?? "image/png";
+    const publicUrl = await storeFile(buffer, `avatars/${uniqueName}`, contentType);
 
     await prisma.user.update({
       where: { id: session.user.id },
@@ -315,7 +278,10 @@ export async function uploadAvatarAction(formData: FormData): Promise<{
     });
     return {
       success: false,
-      error: "Không thể tải lên ảnh đại diện. Vui lòng thử lại.",
+      error:
+        error instanceof FileStorageError
+          ? error.message
+          : "Không thể tải lên ảnh đại diện. Vui lòng thử lại.",
     };
   }
 }

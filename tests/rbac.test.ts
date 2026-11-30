@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   appFindUnique: vi.fn(),
   memberFindUnique: vi.fn(),
+  userFindUnique: vi.fn(),
 }));
 
 vi.mock("@/server/security/auth", () => ({ auth: mocks.auth }));
@@ -11,13 +12,17 @@ vi.mock("@/server/db/prisma", () => ({
   prisma: {
     appDefinition: { findUnique: mocks.appFindUnique },
     appMember: { findUnique: mocks.memberFindUnique },
+    user: { findUnique: mocks.userFindUnique },
   },
 }));
 
 import { getAppUserRole, requireAppRole, requireSuperAdmin } from "@/server/security/rbac";
 
-const signIn = (id: string, platformRole = "USER") =>
+/** Phiên JWT và bản ghi người dùng trong DB khớp nhau. */
+const signIn = (id: string, platformRole = "USER") => {
   mocks.auth.mockResolvedValue({ user: { id, name: "Người dùng", platformRole } });
+  mocks.userFindUnique.mockResolvedValue({ id, name: "Người dùng", email: `${id}@test.vn`, platformRole });
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -89,6 +94,29 @@ describe("requireAppRole", () => {
       role: "OWNER",
       userId: "owner_1",
     });
+  });
+});
+
+describe("quyền đọc từ cơ sở dữ liệu, không tin JWT", () => {
+  it("SUPER_ADMIN đã bị hạ quyền mất quyền ngay dù JWT còn ghi SUPER_ADMIN", async () => {
+    mocks.auth.mockResolvedValue({ user: { id: "admin_cu", platformRole: "SUPER_ADMIN" } });
+    mocks.userFindUnique.mockResolvedValue({ id: "admin_cu", name: null, email: "a@test.vn", platformRole: "USER" });
+    expect(await getAppUserRole("app_1")).toBeNull();
+    await expect(requireSuperAdmin()).rejects.toThrow(/SUPER_ADMIN/);
+  });
+  it("tài khoản đã bị xóa bị coi như chưa đăng nhập", async () => {
+    mocks.auth.mockResolvedValue({ user: { id: "da_xoa", platformRole: "SUPER_ADMIN" } });
+    mocks.userFindUnique.mockResolvedValue(null);
+    const result = await requireAppRole("app_1", "VIEWER");
+    expect(result.authorized).toBe(false);
+    expect(result.error).toMatch(/đăng nhập/);
+    await expect(requireSuperAdmin()).rejects.toThrow(/đăng nhập/);
+  });
+  it("lỗi cơ sở dữ liệu khi kiểm tra quyền dẫn tới từ chối", async () => {
+    signIn("user_2");
+    mocks.userFindUnique.mockRejectedValue(new Error("db down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await requireAppRole("app_1", "VIEWER")).authorized).toBe(false);
   });
 });
 

@@ -38,11 +38,14 @@
 - `server/actions/workflowActions.ts` lưu workflow vào `AppDefinition.spec`.
 - `server/actions/scenarioActions.ts` tạo AppSpec và dữ liệu cho demo một lần bấm.
 - `server/actions/uxAdvisorActions.ts` tạo đề xuất UX biểu mẫu bằng Zod.
-- `server/security/rbac.ts` kiểm tra vai trò người dùng (OWNER, ADMIN, EDITOR, VIEWER).
+- `server/security/rbac.ts` kiểm tra vai trò người dùng (OWNER, ADMIN, EDITOR, VIEWER). `platformRole` luôn được đọc lại từ DB, không tin giá trị trong JWT.
 - `server/security/rateLimiter.ts` giới hạn tần suất trong bộ nhớ: `checkRateLimit`, `checkPublicFormRateLimit` và `checkAiRateLimit` (10 lượt AI/phút/người dùng). Mọi action gọi AI mới phải gọi `checkAiRateLimit` sau bước kiểm tra quyền.
 - `server/security/clientIp.ts` lấy IP người gửi từ header proxy.
 - `server/security/auth.ts` cấu hình NextAuth v5 (Credentials, JWT); `middleware.ts` chặn `/admin`, `/app`, `/profile` khi chưa đăng nhập.
 - `server/services/specHistory.ts` lưu snapshot AppSpec vào thực thể `__spec_history`.
+- `server/services/fileStorage.ts` (`storeFile`) là nơi duy nhất lưu tệp: Supabase Storage, hoặc `public/uploads` khi không chạy trên Vercel. Không ghi tệp trực tiếp bằng `fs` ở nơi khác.
+- `server/services/triggerWebhook.ts` gửi webhook sau phản hồi (`after`) và chặn URL trỏ vào mạng nội bộ qua `lib/security/privateAddress.ts`.
+- `app/api/health/route.ts` kiểm tra kết nối DB; Vercel Cron (`vercel.json`) gọi mỗi ngày để Supabase Free không bị tạm dừng.
 - `server/services/logger.ts` ghi nhận audit log và sự kiện hệ thống.
 - `server/services/triggerWebhook.ts` kích hoạt webhook sự kiện dữ liệu.
 

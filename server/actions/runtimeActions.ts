@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { writeFile, mkdir } from "fs/promises";
 import path from "path";
+import { FileStorageError, storeFile } from "@/server/services/fileStorage";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db/prisma";
 import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
@@ -21,6 +21,7 @@ import {
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
   MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_MB,
   allowsPublicFileUpload,
   resolveUploadType,
 } from "@/lib/uploads/allowedFiles";
@@ -255,7 +256,7 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
     if (file.size > MAX_UPLOAD_BYTES) {
       return {
         success: false,
-        error: "Dung lượng tệp vượt quá giới hạn cho phép (tối đa 10MB).",
+        error: `Dung lượng tệp vượt quá giới hạn cho phép (tối đa ${MAX_UPLOAD_MB}MB).`,
       };
     }
 
@@ -279,60 +280,15 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
     }
     const { ext, contentType } = uploadType;
 
-    // 3. Chuẩn bị buffer nhị phân
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-
-    // 4. Nếu có cấu hình Supabase Storage Bucket bên ngoài
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || "genlcdp-uploads";
-
-    if (supabaseUrl && supabaseServiceKey) {
-      try {
-        const uniquePath = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}_${originalName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        const uploadEndpoint = `${supabaseUrl.replace(/\/+$/, "")}/storage/v1/object/${storageBucket}/${uniquePath}`;
-
-        const uploadRes = await fetch(uploadEndpoint, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${supabaseServiceKey}`,
-            "Content-Type": contentType,
-          },
-          body: buffer,
-        });
-
-        if (uploadRes.ok) {
-          const publicUrl = `${supabaseUrl.replace(/\/+$/, "")}/storage/v1/object/public/${storageBucket}/${uniquePath}`;
-          logger.info("Upload tệp lên Cloud Storage thành công", { url: publicUrl, size: file.size });
-          return {
-            success: true,
-            url: publicUrl,
-            name: originalName,
-            size: file.size,
-            type: contentType,
-          };
-        }
-      } catch (cloudErr) {
-        logger.warn("Không thể tải lên Cloud Storage, chuyển hướng sang bộ lưu trữ máy chủ", { error: String(cloudErr) });
-      }
-    }
-
-    // 5. Lưu trữ tĩnh vào thư mục public/uploads
-    const uploadDir = path.join(process.cwd(), "public", "uploads");
-    await mkdir(uploadDir, { recursive: true });
-
+    // 3. Lưu tệp (Supabase Storage hoặc public/uploads ngoài serverless)
+    const buffer = Buffer.from(await file.arrayBuffer());
     const safeBaseName = path
       .basename(originalName, ext)
       .replace(/[^a-zA-Z0-9_-]/g, "_")
       .substring(0, 50);
     const uniqueFileName = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}_${safeBaseName}${ext}`;
-    const filePath = path.join(uploadDir, uniqueFileName);
-
-    await writeFile(filePath, buffer);
-
-    const publicUrl = `/uploads/${uniqueFileName}`;
-    logger.info("Lưu trữ tệp cục bộ thành công", { url: publicUrl, size: file.size });
+    const publicUrl = await storeFile(buffer, uniqueFileName, contentType);
+    logger.info("Tải tệp lên thành công", { appId, url: publicUrl, size: file.size });
 
     return {
       success: true,
@@ -343,8 +299,9 @@ export async function uploadFileAction(formData: FormData): Promise<UploadFileRe
     };
   } catch (error: unknown) {
     logger.error("uploadFileAction error", error);
+    // Không trả lỗi nội bộ (đường dẫn, chi tiết hệ thống) cho người dùng
     const message =
-      error instanceof Error ? error.message : "Không thể tải tệp lên máy chủ";
+      error instanceof FileStorageError ? error.message : "Không thể tải tệp lên máy chủ. Vui lòng thử lại.";
     return { success: false, error: message };
   }
 }

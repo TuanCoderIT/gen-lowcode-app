@@ -1,6 +1,7 @@
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url       = env("DATABASE_URL") // pooler transaction mode (port 6543, ?pgbouncer=true) cho runtime
+  directUrl = env("DIRECT_URL")   // kết nối trực tiếp/session mode (port 5432) cho prisma db push/migrate
 }
 
 generator client {

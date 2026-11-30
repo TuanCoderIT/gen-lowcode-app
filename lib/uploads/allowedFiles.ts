@@ -1,7 +1,9 @@
 import type { AppSpec } from "@/lib/schemas/appSpecSchema";
 import { getPublicFields, isPublicFormEnabled, isPublicFormExpired } from "@/lib/public-form/publicForm";
 
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB
+// Vercel giới hạn mỗi request khoảng 4.5MB, nên tệp tối đa 4MB (khớp serverActions.bodySizeLimit trong next.config.ts).
+export const MAX_UPLOAD_MB = 4;
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 
 /**
  * Danh sách định dạng được phép tải lên, kèm Content-Type do máy chủ quyết định.

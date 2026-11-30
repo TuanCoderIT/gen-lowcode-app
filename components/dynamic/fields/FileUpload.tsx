@@ -4,7 +4,11 @@ import React, { useState } from "react";
 import { Loader2, FileCheck2, ExternalLink, X, AlertCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { uploadFileAction } from "@/server/actions/runtimeActions";
-import { ALLOWED_UPLOAD_EXTENSIONS } from "@/lib/uploads/allowedFiles";
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_MB,
+} from "@/lib/uploads/allowedFiles";
 
 interface FileUploadProps {
   appId?: string;
@@ -68,8 +72,8 @@ export const FileUpload: React.FC<FileUploadProps> = ({
     }
 
     // Kiểm tra dung lượng sơ bộ ở client
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorMessage("Dung lượng tệp vượt quá 10MB. Vui lòng chọn tệp nhỏ hơn.");
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setErrorMessage(`Dung lượng tệp vượt quá ${MAX_UPLOAD_MB}MB. Vui lòng chọn tệp nhỏ hơn.`);
       return;
     }
 

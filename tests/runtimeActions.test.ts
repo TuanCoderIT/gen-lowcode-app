@@ -89,6 +89,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
   vi.stubEnv("SUPABASE_URL", "");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+  vi.stubEnv("VERCEL", "");
   mocks.appFindUnique.mockResolvedValue({ spec: buildSpec(false) });
   mocks.recordCreate.mockResolvedValue({ id: "rec_new" });
 });
@@ -208,6 +209,17 @@ describe("uploadFileAction", () => {
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/không được hỗ trợ/);
     }
+    expect(mocks.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("trên Vercel thiếu Supabase thì báo lỗi rõ ràng, không ghi ra ổ đĩa", async () => {
+    vi.stubEnv("VERCEL", "1");
+    mocks.requireAppRole.mockResolvedValue(EDITOR);
+    const result = await uploadFileAction(uploadForm("anh.png"));
+    expect(result).toEqual({
+      success: false,
+      error: "Máy chủ chưa cấu hình kho lưu trữ tệp. Vui lòng liên hệ quản trị viên.",
+    });
     expect(mocks.writeFile).not.toHaveBeenCalled();
   });
 

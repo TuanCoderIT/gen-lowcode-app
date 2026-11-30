@@ -7,6 +7,12 @@ import { prisma } from "@/server/db/prisma";
 import { auth } from "@/server/security/auth";
 import type { AppRole } from "@prisma/client";
 
+// Vai trò có thể gán qua giao diện. OWNER chỉ xác định qua AppDefinition.ownerId.
+const ASSIGNABLE_ROLES = ["ADMIN", "EDITOR", "VIEWER"] as const;
+const isAssignableRole = (role: unknown): role is (typeof ASSIGNABLE_ROLES)[number] =>
+  typeof role === "string" && (ASSIGNABLE_ROLES as readonly string[]).includes(role);
+const INVALID_ROLE_ERROR = "Vai trò không hợp lệ. Chỉ được chọn Quản trị viên, Biên tập viên hoặc Người xem.";
+
 export interface AppMemberItem {
   id: string;
   userId: string;
@@ -90,6 +96,9 @@ export async function inviteAppMemberAction(
     if (!session?.user?.id) {
       return { success: false, error: "Bạn cần đăng nhập để thực hiện thao tác này." };
     }
+    if (!isAssignableRole(role)) {
+      return { success: false, error: INVALID_ROLE_ERROR };
+    }
 
     const app = await prisma.appDefinition.findUnique({
       where: { appId },
@@ -172,9 +181,16 @@ export async function updateAppMemberRoleAction(
   newRole: "ADMIN" | "EDITOR" | "VIEWER"
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return { success: false, error: "Bạn cần đăng nhập để đổi quyền thành viên." };
+    if (!isAssignableRole(newRole)) {
+      return { success: false, error: INVALID_ROLE_ERROR };
+    }
+
+    const authCheck = await requireAppRole(appId, "ADMIN");
+    if (!authCheck.authorized) {
+      return {
+        success: false,
+        error: authCheck.error || "Chỉ Quản trị viên (Admin) hoặc Chủ sở hữu mới có quyền đổi vai trò thành viên.",
+      };
     }
 
     const member = await prisma.appMember.findUnique({
@@ -209,9 +225,12 @@ export async function removeAppMemberAction(
   memberId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return { success: false, error: "Bạn cần đăng nhập để xóa thành viên." };
+    const authCheck = await requireAppRole(appId, "ADMIN");
+    if (!authCheck.authorized) {
+      return {
+        success: false,
+        error: authCheck.error || "Chỉ Quản trị viên (Admin) hoặc Chủ sở hữu mới có quyền xóa thành viên.",
+      };
     }
 
     const member = await prisma.appMember.findUnique({

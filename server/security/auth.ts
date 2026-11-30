@@ -6,7 +6,7 @@ import { prisma } from "@/server/db/prisma";
 export const { handlers, signIn, signOut, auth } = NextAuth({
   session: {
     strategy: "jwt",
-    maxAge: 30 * 24 * 60 * 60, // 30 ngày
+    maxAge: 7 * 24 * 60 * 60, // 7 ngày; quyền được đọc lại từ DB ở mỗi thao tác (server/security/rbac.ts)
   },
   pages: {
     signIn: "/login",

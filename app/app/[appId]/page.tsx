@@ -8,6 +8,9 @@ import { AppClientView } from "@/components/dynamic/AppClientView";
 import { RecordItem } from "@/server/actions/runtimeActions";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 
+// Server Action AI (refine, copilot, sinh dữ liệu mẫu, tư vấn) có thể chạy tới ~60s chờ Gemini.
+export const maxDuration = 90;
+
 interface PageProps {
   params: Promise<{ appId: string }>;
 }
