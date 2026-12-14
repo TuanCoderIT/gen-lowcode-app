@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { AppSpecSchema, type AppSpec } from "@/lib/schemas/appSpecSchema";
-import { isPublicFormEnabled, pickPublicEntity } from "@/lib/public-form/publicForm";
+import { canHideFieldFromPublic, isPublicFormEnabled, pickPublicEntity } from "@/lib/public-form/publicForm";
 import { prisma } from "@/server/db/prisma";
 import { requireAppRole } from "@/server/security/rbac";
 import { saveSpecSnapshot } from "@/server/services/specHistory";
@@ -14,7 +14,15 @@ export type PublicFormSettings = {
   entities: Array<{
     entityName: string;
     displayName: string;
-    fields: Array<{ fieldName: string; label: string; required: boolean; isPublic: boolean }>;
+    publicRole?: "intake" | "internal";
+    fields: Array<{
+      fieldName: string;
+      label: string;
+      required: boolean;
+      hasDefaultValue: boolean;
+      isInternalOnly: boolean;
+      isPublic: boolean;
+    }>;
   }>;
 };
 
@@ -41,10 +49,13 @@ export async function getPublicFormSettingsAction(
         entities: spec.entities.map((entity) => ({
           entityName: entity.entityName,
           displayName: entity.displayName,
+          publicRole: entity.publicRole,
           fields: entity.fields.map((field) => ({
             fieldName: field.fieldName,
             label: field.label,
             required: field.required,
+            hasDefaultValue: field.defaultValue !== undefined && field.defaultValue !== "",
+            isInternalOnly: field.isInternalOnly === true,
             isPublic: field.isPublic !== false,
           })),
         })),
@@ -76,11 +87,15 @@ export async function savePublicFormSettingsAction(
       if (!entity.fields.some((field) => selected.has(field.fieldName))) {
         return { success: false, error: "Hãy chọn ít nhất một trường công khai." };
       }
-      const missing = entity.fields.filter((field) => field.required && !selected.has(field.fieldName));
+      const missing = entity.fields.filter(
+        (field) => !canHideFieldFromPublic(field) && !selected.has(field.fieldName)
+      );
       if (missing.length > 0) {
         return {
           success: false,
-          error: `Trường bắt buộc phải được công khai: ${missing.map((field) => field.label).join(", ")}.`,
+          error: `Trường bắt buộc (chưa có giá trị mặc định) phải được công khai: ${missing
+            .map((field) => field.label)
+            .join(", ")}.`,
         };
       }
     }

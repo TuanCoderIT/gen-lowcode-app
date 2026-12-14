@@ -31,6 +31,7 @@ const ecommerceSpec: AppSpec = {
       entityName: "Category",
       tableName: "categories",
       displayName: "Danh mục sản phẩm",
+      publicRole: "internal",
       fields: [
         { fieldName: "name", label: "Tên danh mục", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "slug", label: "Slug URL", dataType: "string", component: "TextInput", required: true, displayInTable: true },
@@ -44,6 +45,7 @@ const ecommerceSpec: AppSpec = {
       entityName: "Product",
       tableName: "products",
       displayName: "Sản phẩm",
+      publicRole: "internal",
       fields: [
         { fieldName: "sku", label: "Mã SKU", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "name", label: "Tên sản phẩm", dataType: "string", component: "TextInput", required: true, displayInTable: true },
@@ -84,6 +86,7 @@ const ecommerceSpec: AppSpec = {
       entityName: "Order",
       tableName: "orders",
       displayName: "Đơn hàng",
+      publicRole: "intake",
       fields: [
         { fieldName: "order_number", label: "Mã đơn", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "customer_id", label: "Khách hàng", dataType: "string", component: "Select", required: true,
@@ -104,6 +107,7 @@ const ecommerceSpec: AppSpec = {
       entityName: "OrderItem",
       tableName: "order_items",
       displayName: "Chi tiết đơn hàng",
+      publicRole: "internal",
       fields: [
         { fieldName: "order_id", label: "Đơn hàng", dataType: "string", component: "Select", required: true,
           relation: { targetEntity: "Order", displayField: "order_number" }, displayInTable: true },
@@ -130,12 +134,16 @@ const hospitalSpec: AppSpec = {
   workspaceId: "default",
   locale: DEFAULT_LOCALE,
   theme: "rose",
-  publicForm: { thankYouMessage: "Phòng khám đã nhận lịch hẹn của bạn. Chúng tôi sẽ liên hệ xác nhận sớm nhất." },
+  publicForm: {
+    isEnabled: false,
+    thankYouMessage: "Phòng khám đã nhận lịch hẹn của bạn. Chúng tôi sẽ liên hệ xác nhận sớm nhất.",
+  },
   entities: [
     {
       entityName: "Department",
       tableName: "departments",
       displayName: "Khoa / Phòng ban",
+      publicRole: "internal",
       fields: [
         { fieldName: "name", label: "Tên khoa", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "code", label: "Mã khoa", dataType: "string", component: "TextInput", required: true, displayInTable: true },
@@ -150,6 +158,7 @@ const hospitalSpec: AppSpec = {
       entityName: "Doctor",
       tableName: "doctors",
       displayName: "Bác sĩ",
+      publicRole: "internal",
       fields: [
         { fieldName: "full_name", label: "Họ và tên", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "employee_code", label: "Mã nhân viên", dataType: "string", component: "TextInput", required: true, displayInTable: true },
@@ -169,6 +178,7 @@ const hospitalSpec: AppSpec = {
       entityName: "Patient",
       tableName: "patients",
       displayName: "Bệnh nhân",
+      publicRole: "internal",
       fields: [
         { fieldName: "patient_code", label: "Mã bệnh nhân", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "full_name", label: "Họ và tên", dataType: "string", component: "TextInput", required: true, displayInTable: true },
@@ -190,6 +200,7 @@ const hospitalSpec: AppSpec = {
       entityName: "Appointment",
       tableName: "appointments",
       displayName: "Lịch hẹn khám",
+      publicRole: "intake",
       fields: [
         { fieldName: "appointment_code", label: "Mã lịch hẹn", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "patient_id", label: "Bệnh nhân", dataType: "string", component: "Select", required: true,
@@ -214,6 +225,7 @@ const hospitalSpec: AppSpec = {
       entityName: "Medication",
       tableName: "medications",
       displayName: "Danh mục thuốc",
+      publicRole: "internal",
       fields: [
         { fieldName: "drug_code", label: "Mã thuốc", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "name", label: "Tên thuốc", dataType: "string", component: "TextInput", required: true, displayInTable: true },
@@ -230,6 +242,7 @@ const hospitalSpec: AppSpec = {
       entityName: "Prescription",
       tableName: "prescriptions",
       displayName: "Toa thuốc",
+      publicRole: "internal",
       fields: [
         { fieldName: "appointment_id", label: "Lịch hẹn", dataType: "string", component: "Select", required: true,
           relation: { targetEntity: "Appointment", displayField: "appointment_code" }, displayInTable: true },
@@ -873,6 +886,7 @@ const recruitmentSpec: AppSpec = {
       entityName: "Candidate",
       tableName: "candidates",
       displayName: "Ứng viên",
+      publicRole: "intake",
       fields: [
         { fieldName: "full_name", label: "Họ và tên", dataType: "string", component: "TextInput", required: true, displayInTable: true },
         { fieldName: "email", label: "Email", dataType: "string", component: "EmailInput", required: true, displayInTable: true },
@@ -1116,6 +1130,7 @@ const eventSpec: AppSpec = {
       entityName: "Attendee",
       tableName: "attendees",
       displayName: "Người tham dự",
+      publicRole: "intake",
       fields: [
         { fieldName: "full_name", label: "Họ và tên", dataType: "string", component: "TextInput", required: true, displayInTable: true, isPublic: true },
         { fieldName: "email", label: "Email", dataType: "string", component: "EmailInput", required: true, displayInTable: true, isPublic: true },

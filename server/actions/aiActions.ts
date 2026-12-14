@@ -61,7 +61,13 @@ export async function createAppFromTemplateAction(templateSpec: AppSpec): Promis
       return { success: false, error: "Vui lòng đăng nhập để tạo ứng dụng." };
     }
 
-    const appSpec = AppSpecSchema.parse(templateSpec);
+    const parsedSpec = AppSpecSchema.parse(templateSpec);
+    const hasExplicitPublicConfig =
+      Boolean(templateSpec.publicForm) ||
+      templateSpec.entities.some((entity) =>
+        entity.fields.some((field) => field.isPublic === true)
+      );
+    const appSpec = hasExplicitPublicConfig ? parsedSpec : hideAllFieldsFromPublic(parsedSpec);
     let targetAppId = appSpec.appId;
     const existing = await prisma.appDefinition.findUnique({
       where: { appId: targetAppId },
@@ -171,6 +177,7 @@ STRICT RULES:
 11. Use workflow for explicit status transition requirements and set locale defaults to vi, VND, Asia/Ho_Chi_Minh, DD/MM/YYYY unless the user requests another locale.
 12. Keep multi-entity schemas concise (5-8 key fields per entity) so the full specification generates cleanly.
 13. When an entity references another entity (e.g. Student -> Class, Class -> Teacher, Order -> Customer), ALWAYS set "relation": { "targetEntity": "<ExactParentEntityName>", "displayField": "<ParentDisplayFieldName>" } on the foreign-key field (with component "Select" or "TextInput") and order entities from parent to child.
+14. Set entity "publicRole": "intake" for external-facing submission tables (e.g. Order, Booking, Registration, Lead, SupportTicket) and "internal" for back-office/master tables (e.g. Product, Inventory, Room, Menu, Course, Tuition, Staff). For back-office fields on intake entities (e.g. status, total_amount, cost, assignee, tuition_fee), set "isInternalOnly": true and provide a sensible "defaultValue" (e.g. "Chờ xử lý" or "0") when required.
 `,
     });
 

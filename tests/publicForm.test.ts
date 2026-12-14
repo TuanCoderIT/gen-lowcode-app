@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
-import { hideAllFieldsFromPublic, validatePublicSubmission } from "@/lib/public-form/publicForm";
+import {
+  canHideFieldFromPublic,
+  hideAllFieldsFromPublic,
+  pickPublicEntity,
+  validatePublicSubmission,
+} from "@/lib/public-form/publicForm";
 
 const spec = AppSpecSchema.parse({
   appId: "app_test",
@@ -51,5 +56,46 @@ describe("hideAllFieldsFromPublic", () => {
     const hidden = hideAllFieldsFromPublic(spec);
     expect(hidden.entities[0].fields.every((field) => field.isPublic === false)).toBe(true);
     expect(hidden.publicForm?.isEnabled).toBe(false);
+  });
+});
+
+describe("publicRole & defaultValue cho trường ẩn", () => {
+  it("tự động gán defaultValue cho trường ẩn khi submit biểu mẫu công khai", () => {
+    const orderSpec = AppSpecSchema.parse({
+      appId: "app_shop",
+      appName: "Bán hàng",
+      entities: [
+        {
+          entityName: "Product",
+          tableName: "products",
+          displayName: "Sản phẩm",
+          publicRole: "internal",
+          fields: [
+            { fieldName: "sku", label: "Mã SP", dataType: "string", component: "TextInput", required: true, isPublic: false },
+          ],
+        },
+        {
+          entityName: "Order",
+          tableName: "orders",
+          displayName: "Đơn hàng",
+          publicRole: "intake",
+          fields: [
+            { fieldName: "customer_name", label: "Khách hàng", dataType: "string", component: "TextInput", required: true, isPublic: true },
+            { fieldName: "status", label: "Trạng thái", dataType: "string", component: "Select", required: true, defaultValue: "Mới", isPublic: false, isInternalOnly: true },
+            { fieldName: "total", label: "Tổng tiền", dataType: "currency", component: "CurrencyInput", required: true, defaultValue: "0", isPublic: false, isInternalOnly: true },
+          ],
+        },
+      ],
+    });
+
+    expect(pickPublicEntity(orderSpec)?.entityName).toBe("Order");
+    expect(canHideFieldFromPublic(orderSpec.entities[1].fields[1])).toBe(true);
+    expect(canHideFieldFromPublic(orderSpec.entities[0].fields[0])).toBe(false);
+
+    const result = validatePublicSubmission(orderSpec, "Order", { customer_name: "Minh" });
+    expect(result).toEqual({
+      success: true,
+      data: { customer_name: "Minh", status: "Mới", total: 0 },
+    });
   });
 });

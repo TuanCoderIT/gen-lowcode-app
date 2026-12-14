@@ -16,9 +16,30 @@ export function getPublicFields(entity: EntitySpec): FieldSpec[] {
   return entity.fields.filter((field) => field.isPublic !== false);
 }
 
-/** Thực thể được dùng cho biểu mẫu công khai: thực thể đầu tiên có trường công khai. */
+/** Thực thể được dùng cho biểu mẫu công khai: thực thể đầu tiên có trường công khai, hoặc thực thể intake. */
 export function pickPublicEntity(spec: AppSpec): EntitySpec | undefined {
-  return spec.entities.find((entity) => getPublicFields(entity).length > 0) ?? spec.entities[0];
+  return (
+    spec.entities.find((entity) => getPublicFields(entity).length > 0) ??
+    spec.entities.find((entity) => entity.publicRole === "intake") ??
+    spec.entities[0]
+  );
+}
+
+/** Kiểm tra trường có thể ẩn khỏi biểu mẫu công khai hay không (không bắt buộc hoặc đã có giá trị mặc định). */
+export function canHideFieldFromPublic(field: FieldSpec): boolean {
+  return !field.required || (field.defaultValue !== undefined && field.defaultValue !== "");
+}
+
+function coerceDefaultValue(field: FieldSpec): unknown {
+  if (field.defaultValue === undefined || field.defaultValue === "") return undefined;
+  if (field.dataType === "number" || field.dataType === "currency") {
+    const num = Number(field.defaultValue);
+    return Number.isNaN(num) ? undefined : num;
+  }
+  if (field.dataType === "boolean") {
+    return field.defaultValue === "true";
+  }
+  return field.defaultValue;
 }
 
 /** Ứng dụng do AI sinh: không trường nào công khai cho tới khi quản trị viên xác nhận. */
@@ -74,9 +95,19 @@ export function validatePublicSubmission(
     };
   }
 
+  const merged: Record<string, unknown> = { ...parsed.data };
+  for (const field of entity?.fields ?? []) {
+    if (field.isPublic === false && merged[field.fieldName] === undefined) {
+      const fallback = coerceDefaultValue(field);
+      if (fallback !== undefined) {
+        merged[field.fieldName] = fallback;
+      }
+    }
+  }
+
   // Chuyển Date về chuỗi ISO và bỏ khóa undefined trước khi lưu JSONB.
   return {
     success: true,
-    data: JSON.parse(JSON.stringify(parsed.data)) as Record<string, unknown>,
+    data: JSON.parse(JSON.stringify(merged)) as Record<string, unknown>,
   };
 }

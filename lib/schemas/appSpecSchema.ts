@@ -60,6 +60,10 @@ export const FieldSchema = z.object({
   defaultValue: z.string().optional(),
   displayInTable: z.boolean().default(true),
   isPublic: z.boolean().default(true).optional(),
+  isInternalOnly: z
+    .boolean()
+    .optional()
+    .describe("True when this field is for internal staff only (e.g. cost, status, tuition fee, assignee)."),
   visibleWhen: z
     .object({
       fieldName: z.string(),
@@ -90,6 +94,10 @@ export const EntitySchema = z.object({
   entityName: z.string().describe("PascalCase entity name, e.g. Employee, Order"),
   tableName: z.string().describe("snake_case table name, e.g. employees, orders"),
   displayName: z.string().describe("Vietnamese display name, e.g. Nhân Viên, Đơn Hàng"),
+  publicRole: z
+    .enum(["intake", "internal"])
+    .optional()
+    .describe("Use 'intake' for entities accepting external submissions (orders, bookings, leads), 'internal' for back-office tables."),
   fields: z.array(FieldSchema),
 });
 
