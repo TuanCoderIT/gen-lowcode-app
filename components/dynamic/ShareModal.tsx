@@ -13,11 +13,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { PublicFieldSettings } from "@/components/dynamic/PublicFieldSettings";
+import { getPublicFormSettingsAction } from "@/server/actions/publicFormActions";
 
 interface ShareModalProps {
   appId: string;
   className?: string;
   triggerLabel?: string;
+  isInternalOnlyApp?: boolean;
 }
 
 type ShareTab = "fields" | "link" | "embed";
@@ -26,15 +28,24 @@ type EmbedView = "dashboard" | "form" | "table";
 export const ShareModal: React.FC<ShareModalProps> = ({
   appId,
   className,
-  triggerLabel = "Chia sẻ biểu mẫu",
+  triggerLabel,
+  isInternalOnlyApp = false,
 }) => {
   const [shareUrl, setShareUrl] = useState("");
   const [copied, setCopied] = useState<"link" | "embed" | null>(null);
-  const [tab, setTab] = useState<ShareTab>("fields");
+  const [tab, setTab] = useState<ShareTab>(isInternalOnlyApp ? "embed" : "fields");
   const [embedView, setEmbedView] = useState<EmbedView>("dashboard");
+  const [showInternalPublicForm, setShowInternalPublicForm] = useState(!isInternalOnlyApp);
+  const [isPublicEnabled, setIsPublicEnabled] = useState<boolean>(!isInternalOnlyApp);
+  const resolvedTriggerLabel = triggerLabel ?? (isInternalOnlyApp ? "Chia sẻ / Nhúng" : "Chia sẻ biểu mẫu");
 
   useEffect(() => {
     setShareUrl(`${window.location.origin}/share/${encodeURIComponent(appId)}`);
+    getPublicFormSettingsAction(appId).then((res) => {
+      if (res.success && res.settings) {
+        setIsPublicEnabled(res.settings.isEnabled);
+      }
+    });
   }, [appId]);
 
   const embedCode = useMemo(
@@ -114,7 +125,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className={className}>
           <Share2 className="h-3.5 w-3.5" />
-          {triggerLabel}
+          {resolvedTriggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -149,8 +160,43 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         </div>
 
         {tab === "fields" ? (
-          <PublicFieldSettings appId={appId} />
+          isInternalOnlyApp && !showInternalPublicForm ? (
+            <div className="space-y-3 rounded-lg border border-slate-200/80 bg-slate-50 p-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+              <p className="leading-5">
+                Ứng dụng này được thiết kế cho <strong>quản trị nội bộ</strong>, không bắt buộc mở biểu mẫu cho người ngoài nhập.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowInternalPublicForm(true)}
+              >
+                Tùy chọn nâng cao: Mở cấu hình biểu mẫu công khai
+              </Button>
+            </div>
+          ) : (
+            <PublicFieldSettings appId={appId} onStatusChange={setIsPublicEnabled} />
+          )
         ) : tab === "link" ? (
+          !isPublicEnabled ? (
+            <div className="space-y-3 rounded-lg border border-slate-200/80 bg-slate-50 p-4 text-center text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
+              <p className="leading-5">
+                Biểu mẫu công khai hiện đang <strong>tắt</strong>. Hãy bật chia sẻ ở tab{" "}
+                <strong>Trường công khai</strong> để kích hoạt đường dẫn và mã QR.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setShowInternalPublicForm(true);
+                  setTab("fields");
+                }}
+              >
+                Mở cấu hình trường công khai
+              </Button>
+            </div>
+          ) : (
           <div className="space-y-4">
             <div className="flex items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50 p-1.5 dark:border-slate-800 dark:bg-slate-950">
               <input
@@ -225,6 +271,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               </div>
             </div>
           </div>
+          )
         ) : (
           <div className="space-y-3">
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">

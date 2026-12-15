@@ -9,7 +9,15 @@ import {
   type PublicFormSettings,
 } from "@/server/actions/publicFormActions";
 
-export const PublicFieldSettings: React.FC<{ appId: string }> = ({ appId }) => {
+interface PublicFieldSettingsProps {
+  appId: string;
+  onStatusChange?: (enabled: boolean) => void;
+}
+
+export const PublicFieldSettings: React.FC<PublicFieldSettingsProps> = ({
+  appId,
+  onStatusChange,
+}) => {
   const [settings, setSettings] = useState<PublicFormSettings | null>(null);
   const [entityName, setEntityName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -34,8 +42,9 @@ export const PublicFieldSettings: React.FC<{ appId: string }> = ({ appId }) => {
       setEntityName(result.settings.entityName);
       setSelected(publicNames(result.settings, result.settings.entityName));
       setIsEnabled(result.settings.isEnabled);
+      onStatusChange?.(result.settings.isEnabled);
     });
-  }, [appId]);
+  }, [appId, onStatusChange]);
 
   if (!settings) {
     return (
@@ -57,6 +66,7 @@ export const PublicFieldSettings: React.FC<{ appId: string }> = ({ appId }) => {
         return;
       }
       setIsEnabled(nextEnabled);
+      onStatusChange?.(nextEnabled);
       setMessage(nextEnabled ? "Biểu mẫu công khai đã được bật và lưu." : "Biểu mẫu công khai đã tắt.");
     });
   };

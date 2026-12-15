@@ -243,3 +243,4 @@ export type Workflow = z.infer<typeof WorkflowSchema>;
 export type LocaleConfig = z.infer<typeof LocaleSchema>;
 export type PermissionsConfig = z.infer<typeof PermissionsSchema>;
 export type FormUxAdvice = z.infer<typeof FormUxAdviceSchema>;
+ 

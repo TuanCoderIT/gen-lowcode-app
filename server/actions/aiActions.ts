@@ -301,6 +301,7 @@ CRITICAL RULES:
 11. NEVER create a duplicate fieldName or add a redundant column with a similar label/purpose when an existing field already covers it. To fix a misconfigured column (e.g. wrong label, wrong component, missing Select options, or accidental relation), UPDATE the existing field in-place while preserving its fieldName.
 12. Every Select or MultiSelect field without a "relation" MUST have a non-empty "options" array with unique non-empty "value" strings.
 13. If the request asks to remove a relation from a field or convert a column to a status Select list, you MUST omit the "relation" property completely on that field and provide non-empty "options".
+14. When the user asks to hide an internal field (e.g. tuition fee, cost, status, assignee) from the public form, set "isInternalOnly": true and "isPublic": false on that field (and provide a sensible "defaultValue" if required). When asked to disable public sharing, set "publicForm.isEnabled": false.
 `,
     });
 
@@ -832,3 +833,4 @@ export async function generateAllMockDataAction(
     return { success: false, error: message };
   }
 }
+ 

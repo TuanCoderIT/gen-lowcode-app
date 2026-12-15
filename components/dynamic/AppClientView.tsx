@@ -870,7 +870,14 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                     onSaved={setWorkflow}
                   />
                 )}
-                <PublicShareButton appId={appId} />
+                <PublicShareButton
+                  appId={appId}
+                  isInternalOnlyApp={
+                    appSpec.entities.length > 0 &&
+                    appSpec.entities.every((entity) => entity.publicRole === "internal") &&
+                    appSpec.publicForm?.isEnabled !== true
+                  }
+                />
               </div>
             </div>
 

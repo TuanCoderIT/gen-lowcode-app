@@ -62,4 +62,18 @@ describe("applyRefinePolicy", () => {
     const flags = applyRefinePolicy(before, after).entities[0].fields.map((f) => f.isPublic);
     expect(flags).toEqual([true, false, false]);
   });
+
+  it("cho phép AI thu hẹp quyền riêng tư khi gắn isInternalOnly hoặc tắt publicForm", () => {
+    const before = make([text("ho_ten", { isPublic: true }), text("hoc_phi", { isPublic: true })]);
+    before.publicForm = { isEnabled: true };
+    const after = make([
+      text("ho_ten", { isPublic: true }),
+      text("hoc_phi", { isInternalOnly: true, isPublic: false }),
+    ]);
+    after.publicForm = { isEnabled: false };
+
+    const result = applyRefinePolicy(before, after);
+    expect(result.publicForm?.isEnabled).toBe(false);
+    expect(result.entities[0].fields.map((f) => f.isPublic)).toEqual([true, false]);
+  });
 });

@@ -71,18 +71,24 @@ export function findBreakingChanges(
   return issues;
 }
 
-/** AI không được tự thay đổi cờ công khai: giữ cờ cũ, trường mới luôn riêng tư. */
+/** AI không được tự mở rộng công khai, nhưng được phép thu hẹp (đặt isInternalOnly hoặc tắt isEnabled). */
 export function applyRefinePolicy(before: AppSpec, after: AppSpec): AppSpec {
+  const nextIsEnabled =
+    after.publicForm?.isEnabled === false ? false : before.publicForm?.isEnabled;
+
   return {
     ...after,
-    // AI được sửa thời hạn, lời cảm ơn... nhưng không được tự bật/tắt biểu mẫu.
-    publicForm: { ...before.publicForm, ...after.publicForm, isEnabled: before.publicForm?.isEnabled },
+    // AI được sửa thời hạn, lời cảm ơn hoặc tắt biểu mẫu, nhưng không được tự ý bật biểu mẫu.
+    publicForm: { ...before.publicForm, ...after.publicForm, isEnabled: nextIsEnabled },
     entities: after.entities.map((entity) => {
       const oldEntity = before.entities.find((item) => item.entityName === entity.entityName);
       return {
         ...entity,
         fields: entity.fields.map((field) => {
           const old = oldEntity?.fields.find((item) => item.fieldName === field.fieldName);
+          if (field.isInternalOnly) {
+            return { ...field, isPublic: false };
+          }
           return { ...field, isPublic: old ? old.isPublic : false };
         }),
       };
