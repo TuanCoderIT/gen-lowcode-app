@@ -1,16 +1,11 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
+import { authConfig } from "@/auth.config";
 import { prisma } from "@/server/db/prisma";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  session: {
-    strategy: "jwt",
-    maxAge: 7 * 24 * 60 * 60, // 7 ngày; quyền được đọc lại từ DB ở mỗi thao tác (server/security/rbac.ts)
-  },
-  pages: {
-    signIn: "/login",
-  },
+  ...authConfig,
   providers: [
     Credentials({
       name: "credentials",
@@ -50,6 +45,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     }),
   ],
   callbacks: {
+    ...authConfig.callbacks,
     async jwt({ token, user, trigger, session }) {
       if (user) {
         token.id = user.id;
@@ -67,19 +63,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
       }
       return token;
-    },
-    async session({ session, token }) {
-      if (session.user && token) {
-        session.user.id = token.id as string;
-        (session.user as { platformRole?: string }).platformRole = token.platformRole as string;
-        if (token.name !== undefined) {
-          session.user.name = token.name as string | null;
-        }
-        if (token.picture !== undefined) {
-          session.user.image = token.picture as string | null;
-        }
-      }
-      return session;
     },
   },
 });
