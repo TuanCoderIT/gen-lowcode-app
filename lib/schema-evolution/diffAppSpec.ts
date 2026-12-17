@@ -27,6 +27,22 @@ function checkField(before: FieldSpec, after: FieldSpec, values: unknown[]): str
   if ((before.relation?.targetEntity ?? "") !== (after.relation?.targetEntity ?? "")) {
     return `Thay đổi liên kết của trường ${name}`;
   }
+  if (before.lineItems && after.lineItems) {
+    const items = values.filter(Array.isArray);
+    if (items.some((rows) => rows.length > (after.lineItems?.maxRows ?? 100))) {
+      return `Giới hạn dòng mới của ${name} thấp hơn số dòng đang có`;
+    }
+    for (const column of before.lineItems.columns) {
+      const populated = items.some((rows) => rows.some((row: unknown) =>
+        row && typeof row === "object" && hasValue((row as Record<string, unknown>)[column.fieldName])));
+      if (!populated) continue;
+      const next = after.lineItems.columns.find((item) => item.fieldName === column.fieldName);
+      if (!next || !isCompatibleType(column.dataType, next.dataType) ||
+        column.relation?.targetEntity !== next.relation?.targetEntity) {
+        return `Xóa hoặc đổi kiểu hay liên kết của cột "${column.label}" đang có dữ liệu trong ${name}`;
+      }
+    }
+  }
   if (!after.relation && after.options?.length) {
     const allowed = new Set(after.options.map((option) => option.value));
     const orphaned = values.flat().some((value) => !allowed.has(String(value)));
@@ -84,12 +100,20 @@ export function applyRefinePolicy(before: AppSpec, after: AppSpec): AppSpec {
       const oldEntity = before.entities.find((item) => item.entityName === entity.entityName);
       return {
         ...entity,
+        ...(oldEntity?.business && !entity.business ? { business: oldEntity.business } : {}),
+        ...(oldEntity?.printTemplate && !entity.printTemplate ? { printTemplate: oldEntity.printTemplate } : {}),
+        ...(oldEntity?.booking && !entity.booking ? { booking: oldEntity.booking } : {}),
+        ...(oldEntity?.groupAccess && !entity.groupAccess ? { groupAccess: oldEntity.groupAccess } : {}),
         fields: entity.fields.map((field) => {
           const old = oldEntity?.fields.find((item) => item.fieldName === field.fieldName);
+          const documentConfig = {
+            ...(old?.lineItems && field.dataType === "line_items" && !field.lineItems ? { lineItems: old.lineItems } : {}),
+            ...(old?.formula && old.dataType === field.dataType && !field.formula ? { formula: old.formula } : {}),
+          };
           if (field.isInternalOnly) {
-            return { ...field, isPublic: false };
+            return { ...field, ...documentConfig, isPublic: false };
           }
-          return { ...field, isPublic: old ? old.isPublic : false };
+          return { ...field, ...documentConfig, isPublic: old ? old.isPublic : false };
         }),
       };
     }),

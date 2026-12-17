@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { ShieldCheck, UserCheck, Eye, Briefcase, ChevronDown } from "lucide-react";
+import type { RoleAliasesConfig } from "@/lib/schemas/appSpecSchema";
 
 export type UserRole = "admin" | "editor" | "viewer";
 
@@ -10,6 +11,7 @@ interface WorkspaceRoleBarProps {
   onWorkspaceChange: (workspace: string) => void;
   currentRole: UserRole;
   onRoleChange: (role: UserRole) => void;
+  roleAliases?: RoleAliasesConfig;
 }
 
 const ROLES: {
@@ -58,6 +60,7 @@ export const WorkspaceRoleBar: React.FC<WorkspaceRoleBarProps> = ({
   onWorkspaceChange,
   currentRole,
   onRoleChange,
+  roleAliases,
 }) => {
   const [isMounted, setIsMounted] = useState(false);
 
@@ -132,6 +135,8 @@ export const WorkspaceRoleBar: React.FC<WorkspaceRoleBarProps> = ({
             {ROLES.map((role) => {
               const Icon = role.icon;
               const isActive = currentRole === role.id;
+              const roleKey = role.id.toUpperCase() as "ADMIN" | "EDITOR" | "VIEWER";
+              const displayLabel = roleAliases?.[roleKey]?.trim() || role.label;
               return (
                 <button
                   key={role.id}
@@ -145,7 +150,7 @@ export const WorkspaceRoleBar: React.FC<WorkspaceRoleBarProps> = ({
                   }`}
                 >
                   <Icon className="h-3 w-3" />
-                  <span>{role.label}</span>
+                  <span>{displayLabel}</span>
                 </button>
               );
             })}

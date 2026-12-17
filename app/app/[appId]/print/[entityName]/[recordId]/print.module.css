@@ -1,0 +1,57 @@
+.preview {
+  min-height: 100vh;
+  padding: 1rem;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  max-width: 186mm;
+  margin: 0 auto 1rem;
+}
+
+.sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 186mm;
+  margin: 0 auto;
+  padding: 1.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: white;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.receipt { max-width: 74mm; padding: 0.75rem; font-size: 0.75rem; }
+.heading { border-bottom: 2px solid #0f172a; padding-bottom: 0.75rem; margin-bottom: 1rem; }
+.heading p { margin: 0; font-weight: 600; }
+.heading h1 { margin: 0.2rem 0 0; font-size: 1.65em; font-weight: 700; }
+.receipt .heading { text-align: center; }
+.info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.5rem 1rem; }
+.receipt .info { display: block; }
+.receipt .info div { margin-bottom: 0.3rem; }
+.info dt { font-weight: 600; }
+.info dd, .totals dd { margin: 0; white-space: pre-line; }
+.lines { margin: 1rem 0; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.lines th, .lines td { border-bottom: 1px solid #cbd5e1; padding: 0.35rem 0.45rem; text-align: left; vertical-align: top; }
+.receipt .lines th, .receipt .lines td { padding: 0.25rem 0.2rem; }
+.lines th { border-bottom: 1px solid #0f172a; }
+.totals { margin: 1rem 0 0 auto; max-width: 20rem; border-top: 1px solid #0f172a; }
+.totals div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; font-weight: 700; }
+.totals dd { text-align: right; font-variant-numeric: tabular-nums; }
+.footer { margin-top: 1rem; padding-top: 0.5rem; border-top: 1px solid #cbd5e1; white-space: pre-line; }
+
+@media print {
+  .preview { min-height: auto; padding: 0; background: white; color: black; }
+  .toolbar { display: none; }
+  .sheet { margin: 0 auto; padding: 0; border: 0; border-radius: 0; }
+  .lines thead { display: table-header-group; }
+  .lines tr, .totals, .footer { break-inside: avoid; }
+}

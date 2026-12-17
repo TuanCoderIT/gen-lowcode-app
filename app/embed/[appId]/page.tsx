@@ -4,8 +4,9 @@ import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
 import { DynamicDashboard } from "@/components/dynamic/DynamicDashboard";
 import { DynamicTable, type TableRecord } from "@/components/dynamic/DynamicTable";
 import { PublicFormGuard } from "@/components/dynamic/PublicFormGuard";
-import { isPublicFormEnabled, pickPublicEntity } from "@/lib/public-form/publicForm";
+import { getPublicFields, isPublicFormEnabled, pickPublicEntity } from "@/lib/public-form/publicForm";
 import { requireAppRole } from "@/server/security/rbac";
+import { recordAccessScope } from "@/server/services/groupAccess";
 
 interface PageProps {
   params: Promise<{ appId: string }>;
@@ -33,7 +34,8 @@ export default async function EmbedPage({ params, searchParams }: PageProps) {
   const entity = view === "form" ? pickPublicEntity(appSpec) : appSpec.entities[0];
   if (!entity) notFound();
 
-  if (view !== "form" && !(await requireAppRole(appId, "VIEWER")).authorized) {
+  const actor = view === "form" ? null : await requireAppRole(appId, "VIEWER");
+  if (actor && !actor.authorized) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
         <section className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -48,8 +50,8 @@ export default async function EmbedPage({ params, searchParams }: PageProps) {
     );
   }
 
-  const rawRecords = view === "form" ? [] : await prisma.appDataRecord.findMany({
-    where: { appId, entityName: entity.entityName },
+  const rawRecords = !actor ? [] : await prisma.appDataRecord.findMany({
+    where: { appId, entityName: entity.entityName, ...await recordAccessScope(appSpec, appId, entity.entityName, actor, "read") },
     orderBy: { createdAt: "desc" },
   });
   const records: TableRecord[] = rawRecords.map((record) => ({
@@ -59,7 +61,7 @@ export default async function EmbedPage({ params, searchParams }: PageProps) {
   const themeBorder = themeClasses[appSpec.theme] || themeClasses.blue;
 
   if (view === "form") {
-    const publicFields = entity.fields.filter((field) => field.isPublic !== false);
+    const publicFields = getPublicFields(entity);
     if (publicFields.length === 0 || !isPublicFormEnabled(appSpec)) {
       return (
         <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
@@ -82,6 +84,8 @@ export default async function EmbedPage({ params, searchParams }: PageProps) {
         entityName={entity.entityName}
         entityDisplayName={entity.displayName || entity.entityName}
         fields={publicFields}
+        booking={entity.booking}
+        timezone={appSpec.locale.timezone}
         expiresAt={appSpec.publicForm?.expiresAt}
         thankYouMessage={appSpec.publicForm?.thankYouMessage}
         preventDuplicateField={appSpec.publicForm?.preventDuplicateField}

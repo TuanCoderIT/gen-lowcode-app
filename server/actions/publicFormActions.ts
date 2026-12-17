@@ -7,6 +7,7 @@ import { canHideFieldFromPublic, isPublicFormEnabled, pickPublicEntity } from "@
 import { prisma } from "@/server/db/prisma";
 import { requireAppRole } from "@/server/security/rbac";
 import { saveSpecSnapshot } from "@/server/services/specHistory";
+import { isGroupPrivate } from "@/lib/security/groupAccess";
 
 export type PublicFormSettings = {
   isEnabled: boolean;
@@ -46,7 +47,7 @@ export async function getPublicFormSettingsAction(
       settings: {
         isEnabled: isPublicFormEnabled(spec),
         entityName: pickPublicEntity(spec)?.entityName ?? "",
-        entities: spec.entities.map((entity) => ({
+        entities: spec.entities.filter((entity) => !isGroupPrivate(spec, entity.entityName)).map((entity) => ({
           entityName: entity.entityName,
           displayName: entity.displayName,
           publicRole: entity.publicRole,
@@ -55,8 +56,8 @@ export async function getPublicFormSettingsAction(
             label: field.label,
             required: field.required,
             hasDefaultValue: field.defaultValue !== undefined && field.defaultValue !== "",
-            isInternalOnly: field.isInternalOnly === true,
-            isPublic: field.isPublic !== false,
+            isInternalOnly: field.isInternalOnly === true || Boolean(field.formula) || field.fieldName === entity.booking?.status?.field,
+            isPublic: field.isPublic !== false && !field.formula && field.fieldName !== entity.booking?.status?.field,
           })),
         })),
       },
@@ -81,14 +82,20 @@ export async function savePublicFormSettingsAction(
     const spec = await loadSpec(appId);
     const entity = spec?.entities.find((item) => item.entityName === entityName);
     if (!spec || !entity) return { success: false, error: "Không tìm thấy dữ liệu cần chia sẻ." };
+    if (isGroupPrivate(spec, entityName)) return { success: false, error: "Bảng giới hạn theo nhóm chỉ dùng nội bộ." };
 
-    const selected = new Set(publicFieldNames);
+    const selected = new Set(entity.fields.filter((field) => !field.formula && field.fieldName !== entity.booking?.status?.field
+      && publicFieldNames.includes(field.fieldName)).map((field) => field.fieldName));
     if (isEnabled) {
       if (!entity.fields.some((field) => selected.has(field.fieldName))) {
         return { success: false, error: "Hãy chọn ít nhất một trường công khai." };
       }
+      const booking = entity.booking;
+      if (booking && [booking.resourceField, booking.startField, booking.endField].some((field) => !selected.has(field))) {
+        return { success: false, error: "Biểu mẫu đặt lịch cần mở trường tài nguyên, giờ bắt đầu và giờ kết thúc." };
+      }
       const missing = entity.fields.filter(
-        (field) => !canHideFieldFromPublic(field) && !selected.has(field.fieldName)
+        (field) => field.fieldName !== entity.booking?.status?.field && !canHideFieldFromPublic(field) && !selected.has(field.fieldName)
       );
       if (missing.length > 0) {
         return {

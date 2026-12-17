@@ -1,5 +1,6 @@
 import type { AppSpec, EntitySpec, FieldSpec } from "@/lib/schemas/appSpecSchema";
 import { buildRuntimeZodSchema } from "@/lib/validation/buildRuntimeZod";
+import { isGroupPrivate } from "@/lib/security/groupAccess";
 
 export function isPublicFormEnabled(spec: Pick<AppSpec, "publicForm">) {
   return spec.publicForm?.isEnabled !== false;
@@ -13,21 +14,34 @@ export function isPublicFormExpired(spec: Pick<AppSpec, "publicForm">, now = Dat
 }
 
 export function getPublicFields(entity: EntitySpec): FieldSpec[] {
-  return entity.fields.filter((field) => field.isPublic !== false);
+  return entity.fields.filter((field) => field.isPublic !== false
+    && !field.formula
+    && field.fieldName !== entity.booking?.status?.field
+    && !entity.business?.managedFields.some((item) => item.field === field.fieldName)
+    && entity.business?.access?.assignmentField !== field.fieldName);
+}
+
+export function allowsPublicRelationLookup(spec: AppSpec, entityName: string) {
+  if (entityName.startsWith("__") || isGroupPrivate(spec, entityName)) return false;
+  const access = spec.entities.find((item) => item.entityName === entityName)?.business?.access;
+  const rls = spec.permissions?.rowLevelSecurity;
+  return (!access || (access.editors !== "assigned" && access.viewers !== "assigned")) &&
+    (!rls?.enabled || Boolean(rls.publicReadEntities?.includes(entityName)));
 }
 
 /** Thực thể được dùng cho biểu mẫu công khai: thực thể đầu tiên có trường công khai, hoặc thực thể intake. */
 export function pickPublicEntity(spec: AppSpec): EntitySpec | undefined {
+  const eligible = spec.entities.filter((entity) => !isGroupPrivate(spec, entity.entityName));
   return (
-    spec.entities.find((entity) => getPublicFields(entity).length > 0) ??
-    spec.entities.find((entity) => entity.publicRole === "intake") ??
-    spec.entities[0]
+    eligible.find((entity) => getPublicFields(entity).length > 0) ??
+    eligible.find((entity) => entity.publicRole === "intake") ??
+    eligible[0]
   );
 }
 
 /** Kiểm tra trường có thể ẩn khỏi biểu mẫu công khai hay không (không bắt buộc hoặc đã có giá trị mặc định). */
 export function canHideFieldFromPublic(field: FieldSpec): boolean {
-  return !field.required || (field.defaultValue !== undefined && field.defaultValue !== "");
+  return Boolean(field.formula) || !field.required || (field.defaultValue !== undefined && field.defaultValue !== "");
 }
 
 function coerceDefaultValue(field: FieldSpec): unknown {
@@ -74,7 +88,7 @@ export function validatePublicSubmission(
     return { success: false, error: "Biểu mẫu đã hết hạn nhận phản hồi." };
   }
 
-  const entity = spec.entities.find((item) => item.entityName === entityName);
+  const entity = isGroupPrivate(spec, entityName) ? undefined : spec.entities.find((item) => item.entityName === entityName);
   const fields = entity ? getPublicFields(entity) : [];
   if (fields.length === 0) {
     return { success: false, error: "Biểu mẫu không nhận dữ liệu cho mục này." };

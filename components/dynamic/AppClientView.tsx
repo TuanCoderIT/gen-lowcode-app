@@ -32,6 +32,17 @@ import { AiNarrativePanel } from "@/components/dynamic/AiNarrativePanel";
 import { SavedViewsBar } from "@/components/dynamic/SavedViewsBar";
 import { SchemaAdvisorDrawer } from "@/components/dynamic/SchemaAdvisorDrawer";
 import { WorkflowConfigModal } from "@/components/dynamic/WorkflowConfigModal";
+import { BusinessRulesDialog } from "@/components/dynamic/BusinessRulesDialog";
+import { GroupAccessDialog } from "@/components/dynamic/GroupAccessDialog";
+import { isMembershipTable } from "@/lib/security/groupAccess";
+import { PrintTemplateDialog } from "@/components/dynamic/PrintTemplateDialog";
+import { BookingConfigDialog } from "@/components/dynamic/BookingConfigDialog";
+import { DynamicBookingCalendar } from "@/components/dynamic/DynamicBookingCalendar";
+import { getPrintTemplate } from "@/lib/print/printTemplate";
+import { businessConditionsMatch, canRunBusinessAction, getStockFields, withBusinessDefaults } from "@/lib/workflow/businessRules";
+import { runBusinessAction, runBusinessActionBatch } from "@/server/actions/businessActions";
+import { getAppMembersAction, type AppMemberItem } from "@/server/actions/memberActions";
+import { hasDocumentFields } from "@/lib/validation/documentFields";
 import { FormUxAdvisorModal } from "@/components/dynamic/FormUxAdvisorModal";
 import { WorkspaceRoleBar, UserRole } from "@/components/dynamic/WorkspaceRoleBar";
 import { AuditLogDrawer } from "@/components/dynamic/AuditLogDrawer";
@@ -136,6 +147,16 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
 }) => {
   const theme = appSpec.theme || "blue";
   const themeTokens = APP_THEME_TOKENS[theme] || APP_THEME_TOKENS.blue;
+  const [roleAliases, setRoleAliases] = useState(appSpec.permissions?.roleAliases);
+  const [endUserPortal, setEndUserPortal] = useState(appSpec.endUserPortal);
+
+  useEffect(() => {
+    setRoleAliases(appSpec.permissions?.roleAliases);
+  }, [appSpec.permissions?.roleAliases]);
+
+  useEffect(() => {
+    setEndUserPortal(appSpec.endUserPortal);
+  }, [appSpec.endUserPortal]);
 
   const resolvedInitialRole: UserRole =
     appRole === "OWNER" || appRole === "ADMIN"
@@ -172,14 +193,17 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
 
   // Filter out system audit entity from user interface tabs
   const visibleEntities = useMemo(
-    () => appSpec.entities.filter((e) => e.entityName !== "__system_audit"),
-    [appSpec.entities]
+    () => appSpec.entities.filter((e) => !e.entityName.startsWith("__") &&
+      (appRole === "OWNER" || appRole === "ADMIN" || !isMembershipTable(appSpec, e.entityName))),
+    [appRole, appSpec]
   );
 
   const [selectedEntityIndex, setSelectedEntityIndex] = useState(0);
   const [records, setRecords] = useState<TableRecord[]>(
-    initialRecords.map((r) => ({ id: r.id, ...r.data }))
+    initialRecords.map((r) => ({ ...r.data, id: r.id }))
   );
+  const [recordVersions, setRecordVersions] = useState(() => new Map(initialRecords.map((row) => [row.id, new Date(row.updatedAt).toISOString()])));
+  const [assignmentMembers, setAssignmentMembers] = useState<AppMemberItem[]>([]);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<TableRecord | null>(null);
   const [refineMessage, setRefineMessage] = useState<{
@@ -192,7 +216,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
   } | null>(null);
   const [showJsonSpec, setShowJsonSpec] = useState(false);
   const [viewMode, setViewMode] = useState<
-    "table" | "dashboard" | "kanban" | "quality"
+    "table" | "dashboard" | "kanban" | "quality" | "calendar"
   >(appSpec.savedViews?.defaultView ?? "table");
   const [tableFilter, setTableFilter] = useState("");
   const [tableSorting, setTableSorting] = useState<SortingState>([]);
@@ -218,6 +242,25 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
   const isViewer = currentRole === "viewer";
   const canDelete =
     isAdmin || (isEditor && appSpec.permissions?.editorCanDelete !== false);
+  const assignmentField = currentEntity?.business?.access?.assignmentField;
+  const stockFields = useMemo(() => currentEntity ? getStockFields(appSpec, currentEntity.entityName) : new Set<string>(), [appSpec, currentEntity]);
+  const formFields = currentEntity?.fields
+    .filter((field) => !currentEntity.business?.managedFields.some((item) => item.field === field.fieldName)
+      && (isAdmin || field.fieldName !== assignmentField))
+    .map((field) => field.fieldName === assignmentField
+      ? { ...field, component: "Select" as const, options: assignmentMembers.map((item) => ({
+        label: item.user.name || item.user.email, value: item.userId,
+      })) } : field);
+  const recordActions = !isViewer && appRole ? currentEntity?.business?.actions.filter((action) => canRunBusinessAction(appRole, action)) ?? [] : [];
+
+  useEffect(() => {
+    if (!assignmentField || !isAdmin) return;
+    let active = true;
+    void getAppMembersAction(appId).then((result) => {
+      if (active && result.success) setAssignmentMembers(result.members ?? []);
+    });
+    return () => { active = false; };
+  }, [appId, assignmentField, isAdmin]);
 
   const narrativeAggregates = useMemo(() => {
     if (!currentEntity) {
@@ -260,16 +303,20 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
   const refreshRecords = async (entityName: string) => {
     const res = await getRecords(appId, entityName);
     if (res.success && res.data) {
-      setRecords(res.data.map((r) => ({ id: r.id, ...r.data })));
+      setRecords(res.data.map((r) => ({ ...r.data, id: r.id })));
+      setRecordVersions(new Map(res.data.map((row) => [row.id, new Date(row.updatedAt).toISOString()])));
     }
   };
 
   const handleEntityChange = (index: number) => {
     setSelectedEntityIndex(index);
+    setRecords([]);
+    setRecordVersions(new Map());
     setMockDataMessage(null);
     setTableFilter("");
     setTableSorting([]);
     const entity = visibleEntities[index];
+    if (!entity?.booking && viewMode === "calendar") setViewMode("table");
     if (entity) {
       startTransition(async () => {
         await refreshRecords(entity.entityName);
@@ -305,7 +352,8 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
       currentRole
     );
     if (res.success && res.id) {
-      setRecords((prev) => [{ id: res.id!, ...data }, ...prev]);
+      if (currentEntity.booking || currentEntity.business || hasDocumentFields(currentEntity.fields)) await refreshRecords(currentEntity.entityName);
+      else setRecords((prev) => [{ ...data, id: res.id! }, ...prev]);
       setIsCreateOpen(false);
     } else {
       alert(res.error || "Có lỗi xảy ra khi tạo bản ghi");
@@ -322,7 +370,8 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
       currentRole
     );
     if (res.success) {
-      setRecords((prev) =>
+      if (currentEntity.booking || currentEntity.business || hasDocumentFields(currentEntity.fields)) await refreshRecords(currentEntity.entityName);
+      else setRecords((prev) =>
         prev.map((r) => (r.id === editingRecord.id ? { ...r, ...data } : r))
       );
       setEditingRecord(null);
@@ -352,6 +401,10 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
     nextStatus: string
   ) => {
     if (!currentEntity || isViewer) return;
+    if (currentEntity.business?.managedFields.some(({ field }) => field === statusFieldName)) {
+      setMockDataMessage({ type: "error", text: "Dùng nút hành động trong bảng dữ liệu để chuyển trạng thái này." });
+      return;
+    }
 
     const previousRecord = records.find((record) => record.id === recordId);
     if (!previousRecord) return;
@@ -374,6 +427,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
       currentRole
     );
 
+    if (result.success && currentEntity.business) await refreshRecords(currentEntity.entityName);
     if (!result.success) {
       setRecords((previous) =>
         previous.map((record) =>
@@ -469,6 +523,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
         onWorkspaceChange={setCurrentWorkspace}
         currentRole={currentRole}
         onRoleChange={setCurrentRole}
+        roleAliases={roleAliases}
       />
 
       {/* Hidden / Controlled instances for Drawer & Modals */}
@@ -481,6 +536,10 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
       <AppMembersModal
         appId={appId}
         canManage={isAdmin}
+        roleAliases={roleAliases}
+        onRoleAliasesUpdated={setRoleAliases}
+        endUserPortal={endUserPortal}
+        onEndUserPortalUpdated={setEndUserPortal}
         open={isMembersOpen}
         onOpenChange={setIsMembersOpen}
         trigger={null}
@@ -862,6 +921,10 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {isAdmin && <BusinessRulesDialog appId={appId} entity={currentEntity} entities={visibleEntities} />}
+                {isAdmin && <GroupAccessDialog appId={appId} entity={currentEntity} entities={visibleEntities} />}
+                {isAdmin && <PrintTemplateDialog appId={appId} entity={currentEntity} />}
+                {isAdmin && <BookingConfigDialog appId={appId} entity={currentEntity} timezone={appSpec.locale.timezone} />}
                 {isAdmin && (
                   <WorkflowConfigModal
                     appId={appId}
@@ -919,8 +982,9 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                   ["dashboard", "📊 Thống kê"],
                   ["kanban", "📌 Kanban"],
                   ["quality", "🛡️ Chất lượng dữ liệu"],
+                  ["calendar", "Lịch tuần"],
                 ] as const
-              ).map(([mode, label]) => (
+              ).filter(([mode]) => mode !== "calendar" || currentEntity.booking).map(([mode, label]) => (
                 <button
                   key={mode}
                   type="button"
@@ -936,14 +1000,43 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
               ))}
             </div>
 
+            {viewMode === "calendar" && currentEntity.booking && (
+              <DynamicBookingCalendar key={currentEntity.entityName} appId={appId} entity={currentEntity}
+                timezone={appSpec.locale.timezone} revision={records} />
+            )}
             {viewMode === "table" && (
               <DynamicTable
+                key={currentEntity.entityName}
                 appId={appId}
                 locale={appSpec.locale}
                 fields={currentEntity.fields}
                 data={records}
                 onEdit={!isViewer ? (rec) => setEditingRecord(rec) : undefined}
                 onDelete={canDelete ? handleDelete : undefined}
+                batchActions={recordActions.filter((action) => action.allowBatch)}
+                onRunBatch={async (actionId, selection) => {
+                  const rows = selection.map(({ id }) => ({ id, expectedVersion: recordVersions.get(id) ?? "" }));
+                  const result = await runBusinessActionBatch(appId, currentEntity.entityName, actionId, rows);
+                  if (result.results) await refreshRecords(currentEntity.entityName);
+                  return result;
+                }}
+                printHref={getPrintTemplate(currentEntity) ? (record) =>
+                  `/app/${encodeURIComponent(appId)}/print/${encodeURIComponent(currentEntity.entityName)}/${encodeURIComponent(record.id)}` : undefined}
+                renderRecordActions={recordActions.length ? (record) => recordActions
+                  .filter((action) => businessConditionsMatch(action, withBusinessDefaults(record, currentEntity.business)))
+                  .map((action) => (
+                    <Button type="button" variant="outline" size="sm" key={action.id}
+                      disabled={isPending || !recordVersions.has(record.id)}
+                      onClick={() => startTransition(async () => {
+                        const version = recordVersions.get(record.id);
+                        if (!version) return;
+                        const result = await runBusinessAction(appId, currentEntity.entityName, record.id, action.id, version);
+                        setMockDataMessage(result.success
+                          ? { type: "success", text: `Đã thực hiện ${action.label}.` }
+                          : { type: "error", text: result.error ?? "Không thể thực hiện hành động." });
+                        await refreshRecords(currentEntity.entityName);
+                      })}>{action.label}</Button>
+                  )) : undefined}
                 loading={isPending}
                 sorting={tableSorting}
                 onSortingChange={setTableSorting}
@@ -1003,7 +1096,9 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
               appId={appId}
               entities={appSpec.entities}
               workflow={workflow}
-              fields={currentEntity.fields}
+              fields={formFields ?? currentEntity.fields}
+              booking={currentEntity.booking}
+              timezone={appSpec.locale.timezone}
               onSubmit={handleCreate}
               submitText="Tạo mới"
               onCancel={() => setIsCreateOpen(false)}
@@ -1028,7 +1123,9 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
               appId={appId}
               entities={appSpec.entities}
               workflow={workflow}
-              fields={currentEntity.fields}
+              fields={(formFields ?? currentEntity.fields).filter((field) => !stockFields.has(field.fieldName))}
+              booking={currentEntity.booking}
+              timezone={appSpec.locale.timezone}
               defaultValues={editingRecord}
               onSubmit={handleUpdate}
               submitText="Lưu thay đổi"

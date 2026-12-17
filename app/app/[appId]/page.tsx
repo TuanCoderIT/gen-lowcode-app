@@ -5,7 +5,9 @@ import { auth } from "@/server/security/auth";
 import { AppSpec } from "@/lib/schemas/appSpecSchema";
 import { sanitizeAppSpecStructure } from "@/lib/relations/relationUtils";
 import { AppClientView } from "@/components/dynamic/AppClientView";
-import { RecordItem } from "@/server/actions/runtimeActions";
+import { getRecords } from "@/server/actions/runtimeActions";
+import { getAppUserRole } from "@/server/security/rbac";
+import { isMembershipTable } from "@/lib/security/groupAccess";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 
 // Server Action AI (refine, copilot, sinh dữ liệu mẫu, tư vấn) có thể chạy tới ~60s chờ Gemini.
@@ -63,29 +65,9 @@ export default async function DynamicAppPage({ params }: PageProps) {
   }
 
   const appSpec = sanitizeAppSpecStructure(appRecord.spec as unknown as AppSpec);
-  const firstEntity = appSpec.entities[0];
 
   const session = await auth();
-  let userAppRole: "OWNER" | "ADMIN" | "EDITOR" | "VIEWER" | null = null;
-
-  if (session?.user?.id) {
-    const platformRole = (session.user as { platformRole?: string }).platformRole;
-    if (platformRole === "SUPER_ADMIN" || appRecord.ownerId === session.user.id) {
-      userAppRole = "OWNER";
-    } else {
-      const membership = await prisma.appMember.findUnique({
-        where: {
-          app_user_unique: {
-            appId,
-            userId: session.user.id,
-          },
-        },
-      });
-      if (membership) {
-        userAppRole = membership.role;
-      }
-    }
-  }
+  const userAppRole = session?.user?.id ? await getAppUserRole(appId) : null;
 
   if (!userAppRole) {
     return (
@@ -106,29 +88,9 @@ export default async function DynamicAppPage({ params }: PageProps) {
     );
   }
 
-  let initialRecords: RecordItem[] = [];
-  if (firstEntity) {
-    try {
-      const rawRecords = await prisma.appDataRecord.findMany({
-        where: {
-          appId,
-          entityName: firstEntity.entityName,
-        },
-        orderBy: { createdAt: "desc" },
-      });
-
-      initialRecords = rawRecords.map((r) => ({
-        id: r.id,
-        appId: r.appId,
-        entityName: r.entityName,
-        data: (r.data as Record<string, unknown>) || {},
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-      }));
-    } catch {
-      initialRecords = [];
-    }
-  }
+  const firstEntity = appSpec.entities.find((entity) => !entity.entityName.startsWith("__") &&
+    (userAppRole === "OWNER" || userAppRole === "ADMIN" || !isMembershipTable(appSpec, entity.entityName)));
+  const initialRecords = firstEntity ? (await getRecords(appId, firstEntity.entityName)).data ?? [] : [];
 
   return (
     <AppClientView

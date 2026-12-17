@@ -29,13 +29,21 @@ import {
   inviteAppMemberAction,
   updateAppMemberRoleAction,
   removeAppMemberAction,
+  updateRoleAliasesAction,
   type AppMemberItem,
 } from "@/server/actions/memberActions";
+import { updateEndUserPortalAction } from "@/server/actions/portalActions";
+import type { EndUserPortalConfig, RoleAliasesConfig } from "@/lib/schemas/appSpecSchema";
+import { getAppRoleLabel } from "@/lib/security/roleLabels";
 import type { AppRole } from "@prisma/client";
 
 interface AppMembersModalProps {
   appId: string;
   canManage?: boolean;
+  roleAliases?: RoleAliasesConfig;
+  onRoleAliasesUpdated?: (aliases: RoleAliasesConfig) => void;
+  endUserPortal?: EndUserPortalConfig;
+  onEndUserPortalUpdated?: (config: EndUserPortalConfig) => void;
   trigger?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -74,6 +82,10 @@ const ROLE_LABELS: Record<
 export const AppMembersModal: React.FC<AppMembersModalProps> = ({
   appId,
   canManage = true,
+  roleAliases,
+  onRoleAliasesUpdated,
+  endUserPortal,
+  onEndUserPortalUpdated,
   trigger,
   open: controlledOpen,
   onOpenChange: setControlledOpen,
@@ -83,6 +95,30 @@ export const AppMembersModal: React.FC<AppMembersModalProps> = ({
   const [members, setMembers] = useState<AppMemberItem[]>([]);
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [draftAliases, setDraftAliases] = useState<RoleAliasesConfig>(roleAliases ?? {});
+  const [isSavingAliases, setIsSavingAliases] = useState(false);
+
+  const [portalEnabled, setPortalEnabled] = useState(Boolean(endUserPortal?.enabled));
+  const [portalRole, setPortalRole] = useState<"VIEWER" | "EDITOR">(
+    endUserPortal?.defaultRole ?? "VIEWER"
+  );
+  const [portalDomains, setPortalDomains] = useState(
+    (endUserPortal?.allowedEmailDomains ?? []).join(", ")
+  );
+  const [portalInviteCode, setPortalInviteCode] = useState(endUserPortal?.inviteCode ?? "");
+  const [isSavingPortal, setIsSavingPortal] = useState(false);
+  const [copiedPortalLink, setCopiedPortalLink] = useState(false);
+
+  useEffect(() => {
+    setDraftAliases(roleAliases ?? {});
+  }, [roleAliases]);
+
+  useEffect(() => {
+    setPortalEnabled(Boolean(endUserPortal?.enabled));
+    setPortalRole(endUserPortal?.defaultRole ?? "VIEWER");
+    setPortalDomains((endUserPortal?.allowedEmailDomains ?? []).join(", "));
+    setPortalInviteCode(endUserPortal?.inviteCode ?? "");
+  }, [endUserPortal]);
 
   // Form state
   const [inviteEmail, setInviteEmail] = useState("");
@@ -224,9 +260,9 @@ export const AppMembersModal: React.FC<AppMembersModalProps> = ({
                   disabled={isPending}
                   className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-2xs focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
-                  <option value="EDITOR">Biên tập viên (Editor)</option>
-                  <option value="ADMIN">Quản trị viên (Admin)</option>
-                  <option value="VIEWER">Người xem (Viewer)</option>
+                  <option value="EDITOR">{getAppRoleLabel("EDITOR", draftAliases)} (Editor)</option>
+                  <option value="ADMIN">{getAppRoleLabel("ADMIN", draftAliases)} (Admin)</option>
+                  <option value="VIEWER">{getAppRoleLabel("VIEWER", draftAliases)} (Viewer)</option>
                 </select>
 
                 <Button
@@ -332,16 +368,16 @@ export const AppMembersModal: React.FC<AppMembersModalProps> = ({
                           disabled={isPending}
                           className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 shadow-2xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
-                          <option value="ADMIN">Quản trị viên</option>
-                          <option value="EDITOR">Biên tập viên</option>
-                          <option value="VIEWER">Người xem</option>
+                          <option value="ADMIN">{getAppRoleLabel("ADMIN", draftAliases)}</option>
+                          <option value="EDITOR">{getAppRoleLabel("EDITOR", draftAliases)}</option>
+                          <option value="VIEWER">{getAppRoleLabel("VIEWER", draftAliases)}</option>
                         </select>
                       ) : (
                         <span
                           className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold border ${roleMeta.badge}`}
                         >
                           {roleMeta.icon}
-                          {roleMeta.label}
+                          {getAppRoleLabel(member.role, draftAliases)}
                         </span>
                       )}
 
@@ -372,6 +408,182 @@ export const AppMembersModal: React.FC<AppMembersModalProps> = ({
               )}
             </div>
           </div>
+
+          {/* Cấu hình tên gọi vai trò theo dự án (Role Aliases) */}
+          {canManage && (
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="flex items-center justify-between mb-2.5">
+                <div>
+                  <h4 className="font-semibold text-slate-900 dark:text-slate-100">
+                    Tên gọi vai trò theo dự án
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Tùy chỉnh tên hiển thị (ví dụ: Giám đốc, Giáo vụ, Giảng viên, Sinh viên). Để trống để dùng mặc định.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isSavingAliases}
+                  onClick={async () => {
+                    setIsSavingAliases(true);
+                    setMessage(null);
+                    const res = await updateRoleAliasesAction(appId, draftAliases);
+                    setIsSavingAliases(false);
+                    if (res.success && res.roleAliases) {
+                      setDraftAliases(res.roleAliases);
+                      onRoleAliasesUpdated?.(res.roleAliases);
+                      setMessage({ type: "success", text: "Đã lưu tên gọi vai trò cho ứng dụng." });
+                    } else {
+                      setMessage({ type: "error", text: res.error || "Không thể lưu tên gọi vai trò." });
+                    }
+                  }}
+                  className="text-xs shrink-0"
+                >
+                  {isSavingAliases ? "Đang lưu..." : "Lưu tên gọi"}
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(["OWNER", "ADMIN", "EDITOR", "VIEWER"] as const).map((roleKey) => (
+                  <div key={roleKey} className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {roleKey}
+                    </label>
+                    <Input
+                      value={draftAliases[roleKey] ?? ""}
+                      onChange={(e) =>
+                        setDraftAliases((prev) => ({ ...prev, [roleKey]: e.target.value }))
+                      }
+                      placeholder={ROLE_LABELS[roleKey].label}
+                      className="h-8 text-xs bg-white dark:bg-slate-900"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Cổng tự đăng ký cho người dùng cuối (/portal/[appId]) */}
+          {canManage && (
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-3 dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="font-semibold text-slate-900 dark:text-slate-100">
+                    Cổng tự đăng ký người dùng cuối
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Cho phép hàng nghìn người dùng (vd: sinh viên, nhân viên) tự đăng ký vào ứng dụng qua link riêng.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={portalEnabled}
+                    onChange={(e) => setPortalEnabled(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Bật cổng</span>
+                </label>
+              </div>
+
+              {portalEnabled && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Vai trò mặc định
+                    </label>
+                    <select
+                      value={portalRole}
+                      onChange={(e) => setPortalRole(e.target.value as "VIEWER" | "EDITOR")}
+                      className="w-full h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      <option value="VIEWER">{getAppRoleLabel("VIEWER", draftAliases)}</option>
+                      <option value="EDITOR">{getAppRoleLabel("EDITOR", draftAliases)}</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Giới hạn tên miền email
+                    </label>
+                    <Input
+                      value={portalDomains}
+                      onChange={(e) => setPortalDomains(e.target.value)}
+                      placeholder="vd: uni.edu.vn, cty.vn"
+                      className="h-8 text-xs bg-white dark:bg-slate-900"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Mã mời / Mã lớp (tùy chọn)
+                    </label>
+                    <Input
+                      value={portalInviteCode}
+                      onChange={(e) => setPortalInviteCode(e.target.value)}
+                      placeholder="vd: LOP12A"
+                      className="h-8 text-xs bg-white dark:bg-slate-900"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                {portalEnabled ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs text-blue-600 hover:text-blue-700 px-2"
+                    onClick={() => {
+                      const url = `${window.location.origin}/portal/${appId}`;
+                      navigator.clipboard?.writeText(url);
+                      setCopiedPortalLink(true);
+                      setTimeout(() => setCopiedPortalLink(false), 2000);
+                    }}
+                  >
+                    {copiedPortalLink ? "Đã copy link!" : `Copy link /portal/${appId}`}
+                  </Button>
+                ) : (
+                  <span className="text-[11px] text-slate-400">
+                    Cổng đang tắt — người dùng chỉ vào được khi được mời trực tiếp.
+                  </span>
+                )}
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isSavingPortal}
+                  onClick={async () => {
+                    setIsSavingPortal(true);
+                    setMessage(null);
+                    const domains = portalDomains
+                      .split(",")
+                      .map((d) => d.trim())
+                      .filter(Boolean);
+                    const res = await updateEndUserPortalAction(appId, {
+                      enabled: portalEnabled,
+                      defaultRole: portalRole,
+                      allowedEmailDomains: domains.length > 0 ? domains : undefined,
+                      inviteCode: portalInviteCode.trim() || undefined,
+                    });
+                    setIsSavingPortal(false);
+                    if (res.success && res.endUserPortal) {
+                      onEndUserPortalUpdated?.(res.endUserPortal);
+                      setMessage({ type: "success", text: "Đã lưu cấu hình cổng tự đăng ký." });
+                    } else {
+                      setMessage({ type: "error", text: res.error || "Không thể lưu cấu hình cổng." });
+                    }
+                  }}
+                  className="text-xs shrink-0"
+                >
+                  {isSavingPortal ? "Đang lưu..." : "Lưu cấu hình cổng"}
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

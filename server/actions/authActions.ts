@@ -100,3 +100,54 @@ export async function logoutAction() {
   await signOut({ redirectTo: "/" });
 }
 
+/**
+ * Điều hướng thông minh sau đăng nhập:
+ * - Tôn trọng callbackUrl nội bộ hợp lệ nếu có.
+ * - Với người dùng thường không sở hữu app nào và chỉ là thành viên của đúng 1 app,
+ *   đưa thẳng vào /app/[appId] thay vì trang chọn Workspace.
+ */
+export async function getPostLoginRedirectAction(callbackUrl?: string): Promise<string> {
+  if (
+    callbackUrl &&
+    callbackUrl.startsWith("/") &&
+    !callbackUrl.startsWith("//") &&
+    !callbackUrl.startsWith("/login") &&
+    !callbackUrl.startsWith("/register")
+  ) {
+    return callbackUrl;
+  }
+
+  try {
+    const session = await auth();
+    const userId = session?.user?.id;
+    if (!userId) return "/";
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { platformRole: true },
+    });
+    if (!user || user.platformRole === "SUPER_ADMIN") {
+      return "/";
+    }
+
+    const ownedCount = await prisma.appDefinition.count({
+      where: { ownerId: userId },
+    });
+    if (ownedCount > 0) {
+      return "/";
+    }
+
+    const memberships = await prisma.appMember.findMany({
+      where: { userId },
+      select: { appId: true },
+      take: 2,
+    });
+    if (memberships.length === 1) {
+      return `/app/${memberships[0].appId}`;
+    }
+    return "/";
+  } catch {
+    return "/";
+  }
+}
+

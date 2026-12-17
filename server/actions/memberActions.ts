@@ -5,7 +5,13 @@ import { requireAppRole } from "@/server/security/rbac";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/prisma";
 import { auth } from "@/server/security/auth";
-import type { AppRole } from "@prisma/client";
+import type { AppRole, Prisma } from "@prisma/client";
+import {
+  AppSpecSchema,
+  RoleAliasesSchema,
+  type RoleAliasesConfig,
+} from "@/lib/schemas/appSpecSchema";
+import { normalizeRoleAliases } from "@/lib/security/roleLabels";
 
 // Vai trò có thể gán qua giao diện. OWNER chỉ xác định qua AppDefinition.ownerId.
 const ASSIGNABLE_ROLES = ["ADMIN", "EDITOR", "VIEWER"] as const;
@@ -255,6 +261,61 @@ export async function removeAppMemberAction(
     return {
       success: false,
       error: error instanceof Error ? error.message : "Không thể xóa thành viên khỏi ứng dụng.",
+    };
+  }
+}
+
+export async function updateRoleAliasesAction(
+  appId: string,
+  roleAliases: RoleAliasesConfig
+): Promise<{ success: boolean; roleAliases?: RoleAliasesConfig; error?: string }> {
+  try {
+    const authCheck = await requireAppRole(appId, "ADMIN");
+    if (!authCheck.authorized) {
+      return {
+        success: false,
+        error: authCheck.error || "Chỉ Quản trị viên hoặc Chủ sở hữu mới có quyền cấu hình tên vai trò.",
+      };
+    }
+
+    const parsedAliases = RoleAliasesSchema.safeParse(roleAliases);
+    if (!parsedAliases.success) {
+      return { success: false, error: "Dữ liệu tên vai trò không hợp lệ." };
+    }
+
+    const app = await prisma.appDefinition.findUnique({
+      where: { appId },
+      select: { spec: true },
+    });
+    if (!app) {
+      return { success: false, error: "Không tìm thấy ứng dụng." };
+    }
+
+    const parsedSpec = AppSpecSchema.safeParse(app.spec);
+    if (!parsedSpec.success) {
+      return { success: false, error: "Cấu hình ứng dụng hiện tại không hợp lệ." };
+    }
+
+    const normalized = normalizeRoleAliases(parsedAliases.data);
+    const updatedSpec = {
+      ...parsedSpec.data,
+      permissions: {
+        ...(parsedSpec.data.permissions ?? {}),
+        roleAliases: normalized,
+      },
+    };
+
+    await prisma.appDefinition.update({
+      where: { appId },
+      data: { spec: updatedSpec as unknown as Prisma.InputJsonValue },
+    });
+
+    revalidatePath(`/app/${appId}`);
+    return { success: true, roleAliases: normalized };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Không thể lưu cấu hình tên vai trò.",
     };
   }
 }

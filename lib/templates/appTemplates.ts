@@ -13,6 +13,7 @@ export interface AppTemplate {
   description: string;
   prompt: string;
   appSpec: AppSpec;
+  seedSample?: boolean;
 }
 
 // ===================================================================
@@ -1152,7 +1153,101 @@ const eventSpec: AppSpec = {
 // ===================================================================
 // EXPORT (10 templates mới)
 // ===================================================================
+const bookingSpec: AppSpec = {
+  appId: "app_service_booking", appName: "Đặt lịch dịch vụ", description: "Nhận lịch hẹn và quản lý lịch theo tài nguyên.",
+  version: "1.0.0", workspaceId: "default", theme: "blue", locale: DEFAULT_LOCALE,
+  publicForm: { isEnabled: false, thankYouMessage: "Khung giờ đã được giữ cho lịch hẹn của bạn." },
+  entities: [{
+    entityName: "Appointment", tableName: "appointments", displayName: "Lịch hẹn", publicRole: "intake",
+    fields: [
+      { fieldName: "customer_name", label: "Tên khách", dataType: "string", component: "TextInput", required: true, displayInTable: true, isPublic: true },
+      { fieldName: "phone", label: "Số điện thoại", dataType: "phone", component: "PhoneInput", required: true, displayInTable: true, isPublic: true },
+      { fieldName: "resource_id", label: "Tài nguyên", dataType: "string", component: "Select", required: true, displayInTable: true, isPublic: true,
+        relation: { targetEntity: "BookingResource", displayField: "name" } },
+      { fieldName: "starts_at", label: "Giờ bắt đầu", dataType: "date", component: "DatePicker", required: true, displayInTable: true, isPublic: true },
+      { fieldName: "ends_at", label: "Giờ kết thúc", dataType: "date", component: "DatePicker", required: true, displayInTable: true, isPublic: true },
+      { fieldName: "status", label: "Trạng thái", dataType: "string", component: "Select", required: true, displayInTable: true, isPublic: false,
+        options: [{ label: "Đã đặt", value: "booked" }, { label: "Đã hủy", value: "cancelled" }] },
+    ],
+    booking: { resourceField: "resource_id", startField: "starts_at", endField: "ends_at", titleField: "customer_name",
+      publicSlots: { weekdays: [1, 2, 3, 4, 5], opensAt: "09:00", closesAt: "18:00", durationMinutes: 60, bookingDays: 30 },
+      status: { field: "status", initial: "booked", blocking: ["booked"] } },
+  }, {
+    entityName: "BookingResource", tableName: "booking_resources", displayName: "Tài nguyên", publicRole: "internal",
+    fields: [{ fieldName: "name", label: "Tên tài nguyên", dataType: "string", component: "TextInput", required: true, displayInTable: true, isPublic: false }],
+  }],
+};
+
+const trainingSpec: AppSpec = {
+  appId: "app_training_center", appName: "Trung tâm đào tạo",
+  description: "Quản lý lớp, ghi danh, lịch học nội bộ và điểm danh theo buổi.",
+  version: "1.0.0", workspaceId: "default", theme: "blue", locale: DEFAULT_LOCALE,
+  publicForm: { isEnabled: false },
+  entities: [{
+    entityName: "TrainingSession", tableName: "training_sessions", displayName: "Buổi học", publicRole: "internal",
+    fields: [
+      { fieldName: "title", label: "Tên buổi học", dataType: "string", component: "TextInput", required: true, displayInTable: true, isPublic: false },
+      { fieldName: "class_id", label: "Lớp", dataType: "string", component: "Select", required: true, displayInTable: true, isPublic: false,
+        relation: { targetEntity: "TrainingClass", displayField: "name" } },
+      { fieldName: "start", label: "Giờ bắt đầu", dataType: "date", component: "DatePicker", required: true, displayInTable: true, isPublic: false },
+      { fieldName: "end", label: "Giờ kết thúc", dataType: "date", component: "DatePicker", required: true, displayInTable: true, isPublic: false },
+    ],
+    booking: { resourceField: "class_id", startField: "start", endField: "end", titleField: "title" },
+    groupAccess: { groupField: "class_id", membershipEntity: "TrainingEnrollment", membershipGroupField: "class_id",
+      membershipUserField: "user_id", restrictEditors: true },
+  }, {
+    entityName: "TrainingClass", tableName: "training_classes", displayName: "Lớp", publicRole: "internal",
+    fields: [{ fieldName: "name", label: "Tên lớp", dataType: "string", component: "TextInput", required: true, displayInTable: true, isPublic: false }],
+    groupAccess: { groupField: "id", membershipEntity: "TrainingEnrollment", membershipGroupField: "class_id",
+      membershipUserField: "user_id", restrictEditors: false },
+  }, {
+    entityName: "TrainingEnrollment", tableName: "training_enrollments", displayName: "Ghi danh và phân công", publicRole: "internal",
+    fields: [
+      { fieldName: "class_id", label: "Lớp", dataType: "string", component: "Select", required: true, displayInTable: true, isPublic: false,
+        relation: { targetEntity: "TrainingClass", displayField: "name" } },
+      { fieldName: "user_id", label: "Tài khoản học viên hoặc gia sư", dataType: "string", component: "TextInput", required: true, displayInTable: true, isPublic: false },
+    ],
+    business: { actions: [], managedFields: [], access: { assignmentField: "user_id", editors: "assigned", viewers: "assigned" } },
+  }, {
+    entityName: "TrainingAttendance", tableName: "training_attendance", displayName: "Điểm danh", publicRole: "internal",
+    fields: [
+      { fieldName: "student_name", label: "Tên học viên", dataType: "string", component: "TextInput", required: true, displayInTable: true, isPublic: false },
+      { fieldName: "student_user", label: "Tài khoản học viên", dataType: "string", component: "TextInput", required: false, displayInTable: false, isPublic: false },
+      { fieldName: "class_id", label: "Lớp", dataType: "string", component: "Select", required: true, displayInTable: true, isPublic: false,
+        relation: { targetEntity: "TrainingClass", displayField: "name" } },
+      { fieldName: "session_id", label: "Buổi học", dataType: "string", component: "Select", required: true, displayInTable: true, isPublic: false,
+        relation: { targetEntity: "TrainingSession", displayField: "title" } },
+      { fieldName: "status", label: "Trạng thái", dataType: "string", component: "Select", required: true, displayInTable: true, isPublic: false,
+        options: [{ label: "Chờ điểm danh", value: "pending" }, { label: "Có mặt", value: "present" }, { label: "Vắng", value: "absent" }] },
+    ],
+    groupAccess: { groupField: "class_id", membershipEntity: "TrainingEnrollment", membershipGroupField: "class_id",
+      membershipUserField: "user_id", restrictEditors: true },
+    business: {
+      access: { assignmentField: "student_user", editors: "all", viewers: "assigned" },
+      managedFields: [{ field: "status", initialValue: "pending" }],
+      actions: [{ id: "present", label: "Có mặt" }, { id: "absent", label: "Vắng" }].map(({ id, label }) => ({
+        id, label, minimumRole: "EDITOR", allowBatch: true,
+        conditions: [{ field: "status", operator: "ne", value: id }],
+        updates: [{ field: "status", value: { kind: "literal", value: id } }],
+      })),
+    },
+  }],
+};
+
 export const APP_TEMPLATES: AppTemplate[] = [
+  {
+    id: "service-booking", name: "Đặt lịch dịch vụ",
+    description: "Biểu mẫu đặt lịch, chặn trùng giờ theo tài nguyên và lịch tuần cho quản lý.",
+    prompt: "Tạo ứng dụng đặt lịch qua biểu mẫu công khai, chặn trùng tài nguyên và hiển thị lịch tuần nội bộ.",
+    appSpec: bookingSpec,
+  },
+  {
+    id: "training-center", name: "Trung tâm đào tạo",
+    description: "Ghi danh theo lớp, lịch nội bộ theo tài khoản và điểm danh hàng loạt.",
+    prompt: "Tạo ứng dụng trung tâm đào tạo với quyền theo ghi danh, lịch học và điểm danh.",
+    appSpec: trainingSpec,
+    seedSample: false,
+  },
   {
     id: "ecommerce",
     name: "🛒 Thương mại điện tử",

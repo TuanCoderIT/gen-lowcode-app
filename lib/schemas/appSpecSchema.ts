@@ -15,7 +15,30 @@ export const FieldTypeSchema = z.enum([
   "signature",
   "vietqr",
   "location",
+  "line_items",
 ]);
+
+const DocumentKeySchema = z.string().regex(/^[a-z0-9][a-z0-9_]*$/).max(100);
+const FormulaOperandSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("number"), value: z.number() }),
+  z.object({ kind: z.literal("field"), field: DocumentKeySchema }),
+  z.object({ kind: z.literal("sum"), items: DocumentKeySchema, column: DocumentKeySchema }),
+]);
+const FormulaSchema = z.object({
+  operation: z.enum(["value", "add", "subtract", "multiply", "divide"]),
+  operands: z.array(FormulaOperandSchema).min(1).max(2),
+  decimals: z.number().int().min(0).max(6).optional(),
+});
+const LineItemColumnSchema = z.object({
+  fieldName: DocumentKeySchema,
+  label: z.string().trim().min(1).max(100),
+  dataType: z.enum(["string", "number", "currency"]),
+  required: z.boolean().optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  relation: z.object({ targetEntity: z.string().min(1), displayField: DocumentKeySchema }).optional(),
+  formula: FormulaSchema.optional(),
+});
 
 export const FieldSchema = z.object({
   fieldName: z
@@ -41,6 +64,7 @@ export const FieldSchema = z.object({
     "SignaturePad",
     "VietQRInput",
     "LocationPicker",
+    "LineItems",
   ]),
   required: z.boolean().default(false),
   placeholder: z.string().optional(),
@@ -58,6 +82,11 @@ export const FieldSchema = z.object({
     })
     .optional(),
   defaultValue: z.string().optional(),
+  formula: FormulaSchema.optional(),
+  lineItems: z.object({
+    columns: z.array(LineItemColumnSchema).min(1).max(12),
+    maxRows: z.number().int().min(1).max(200).optional(),
+  }).optional(),
   displayInTable: z.boolean().default(true),
   isPublic: z.boolean().default(true).optional(),
   isInternalOnly: z
@@ -90,6 +119,110 @@ export const FieldSchema = z.object({
     .describe("Optional VietQR configuration when component is VietQRInput; otherwise omit."),
 });
 
+const BusinessScalarSchema = z.union([z.string().max(4000), z.number(), z.boolean(), z.null()]);
+const BusinessFieldNameSchema = z.string().regex(/^[a-z0-9_]+$/).max(100);
+const BusinessValueSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("literal"), value: BusinessScalarSchema }),
+  z.object({ kind: z.literal("field"), field: BusinessFieldNameSchema }),
+  z.object({ kind: z.literal("recordId") }),
+  z.object({ kind: z.literal("userId") }),
+  z.object({
+    kind: z.literal("calculate"),
+    field: BusinessFieldNameSchema,
+    operator: z.enum(["add", "subtract", "multiply"]),
+    operand: z.number(),
+  }),
+]);
+const BusinessAssignmentSchema = z.object({
+  field: BusinessFieldNameSchema,
+  value: BusinessValueSchema,
+});
+
+export const BusinessActionSchema = z.object({
+  id: BusinessFieldNameSchema,
+  label: z.string().trim().min(1).max(100),
+  minimumRole: z.enum(["EDITOR", "ADMIN", "OWNER"]),
+  allowBatch: z.boolean().optional(),
+  conditions: z.array(z.object({
+    field: BusinessFieldNameSchema,
+    operator: z.enum(["eq", "ne", "gt", "gte", "lt", "lte"]),
+    value: BusinessScalarSchema,
+  })).max(12),
+  updates: z.array(BusinessAssignmentSchema).max(20),
+  stockAdjustment: z.object({
+    itemsField: BusinessFieldNameSchema,
+    productColumn: DocumentKeySchema,
+    quantityColumn: DocumentKeySchema,
+    stockField: BusinessFieldNameSchema,
+    direction: z.enum(["decrease", "increase"]),
+  }).optional().describe("Post all rows of a line-items field once. The product column must link to records with a numeric stock field."),
+  related: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("create"),
+      entityName: z.string().min(1).max(100),
+      values: z.array(BusinessAssignmentSchema).min(1).max(30),
+    }),
+    z.object({
+      kind: z.literal("update"),
+      relationField: BusinessFieldNameSchema,
+      values: z.array(BusinessAssignmentSchema).min(1).max(30),
+    }),
+  ]).optional(),
+});
+
+export const BusinessRulesSchema = z.object({
+  actions: z.array(BusinessActionSchema).max(20),
+  managedFields: z.array(z.object({
+    field: BusinessFieldNameSchema,
+    initialValue: BusinessScalarSchema,
+  })).max(20),
+  access: z.object({
+    assignmentField: BusinessFieldNameSchema,
+    editors: z.enum(["all", "assigned"]),
+    viewers: z.enum(["all", "assigned"]),
+  }).optional(),
+}).describe("Optional server-enforced business actions and direct user assignment for an entity. Omit when unnecessary.");
+
+export const PrintTemplateSchema = z.object({
+  enabled: z.boolean().default(true),
+  title: z.string().trim().min(1).max(100),
+  paper: z.enum(["a4", "receipt80"]).default("a4"),
+  headerFields: z.array(BusinessFieldNameSchema).max(16),
+  lineItems: z.object({
+    field: BusinessFieldNameSchema,
+    columns: z.array(DocumentKeySchema).min(1).max(12),
+  }).optional(),
+  totalFields: z.array(BusinessFieldNameSchema).max(8),
+  footer: z.string().trim().max(500).optional(),
+});
+
+export const BookingSchema = z.object({
+  resourceField: BusinessFieldNameSchema,
+  startField: BusinessFieldNameSchema,
+  endField: BusinessFieldNameSchema,
+  titleField: BusinessFieldNameSchema.optional(),
+  publicSlots: z.object({
+    weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+    opensAt: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+    closesAt: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+    durationMinutes: z.number().int().min(5).max(720),
+    bookingDays: z.number().int().min(1).max(60),
+  }).optional(),
+  status: z.object({
+    field: BusinessFieldNameSchema,
+    initial: z.string().min(1),
+    blocking: z.array(z.string().min(1)).min(1).max(20),
+  }).optional(),
+});
+
+export const GroupAccessSchema = z.object({
+  groupField: BusinessFieldNameSchema,
+  membershipEntity: z.string().min(1).max(100),
+  membershipGroupField: BusinessFieldNameSchema,
+  membershipUserField: BusinessFieldNameSchema,
+  restrictEditors: z.boolean().default(false),
+});
+
 export const EntitySchema = z.object({
   entityName: z.string().describe("PascalCase entity name, e.g. Employee, Order"),
   tableName: z.string().describe("snake_case table name, e.g. employees, orders"),
@@ -99,6 +232,10 @@ export const EntitySchema = z.object({
     .optional()
     .describe("Use 'intake' for entities accepting external submissions (orders, bookings, leads), 'internal' for back-office tables."),
   fields: z.array(FieldSchema),
+  business: BusinessRulesSchema.optional(),
+  printTemplate: PrintTemplateSchema.optional(),
+  booking: BookingSchema.optional(),
+  groupAccess: GroupAccessSchema.optional(),
 });
 
 export const ViewModeSchema = z.enum(["table", "dashboard", "kanban"]);
@@ -190,9 +327,34 @@ export const FormUxAdviceSchema = z.object({
   ),
 });
 
+export const RowLevelSecuritySchema = z.object({
+  enabled: z.boolean().default(false),
+  editorScope: z.enum(["all", "own"]).default("all"),
+  viewerScope: z.enum(["all", "own"]).default("own"),
+  publicReadEntities: z.array(z.string()).optional(),
+});
+
+export const RoleAliasesSchema = z.object({
+  OWNER: z.string().optional(),
+  ADMIN: z.string().optional(),
+  EDITOR: z.string().optional(),
+  VIEWER: z.string().optional(),
+});
+
+export const EndUserPortalSchema = z.object({
+  enabled: z.boolean().default(false),
+  defaultRole: z.enum(["VIEWER", "EDITOR"]).default("VIEWER"),
+  allowedEmailDomains: z.array(z.string()).optional(),
+  inviteCode: z.string().optional(),
+  welcomeTitle: z.string().optional(),
+  welcomeDescription: z.string().optional(),
+});
+
 export const PermissionsSchema = z.object({
   editorCanDelete: z.boolean().optional(),
   viewerCanExport: z.boolean().optional(),
+  rowLevelSecurity: RowLevelSecuritySchema.optional(),
+  roleAliases: RoleAliasesSchema.optional(),
 });
 
 export const AppSpecSchema = z.object({
@@ -224,6 +386,7 @@ export const AppSpecSchema = z.object({
       preventDuplicateField: z.string().optional(),
     })
     .optional(),
+  endUserPortal: EndUserPortalSchema.optional(),
   entities: z.array(EntitySchema),
 });
 
@@ -231,7 +394,15 @@ export type AppSpec = z.infer<typeof AppSpecSchema>;
 export type AppTheme = AppSpec["theme"];
 export type FieldType = z.infer<typeof FieldTypeSchema>;
 export type FieldSpec = z.infer<typeof FieldSchema>;
+export type LineItemColumn = z.infer<typeof LineItemColumnSchema>;
+export type FieldFormula = z.infer<typeof FormulaSchema>;
 export type EntitySpec = z.infer<typeof EntitySchema>;
+export type BookingConfig = z.infer<typeof BookingSchema>;
+export type GroupAccess = z.infer<typeof GroupAccessSchema>;
+export type PublicSlotConfig = NonNullable<BookingConfig["publicSlots"]>;
+export type PrintTemplate = z.infer<typeof PrintTemplateSchema>;
+export type BusinessAction = z.infer<typeof BusinessActionSchema>;
+export type BusinessRules = z.infer<typeof BusinessRulesSchema>;
 export type ViewMode = z.infer<typeof ViewModeSchema>;
 export type SavedView = z.infer<typeof SavedViewSchema>;
 export type SavedViewsConfig = z.infer<typeof SavedViewsConfigSchema>;
@@ -241,6 +412,8 @@ export type SchemaAdvice = z.infer<typeof SchemaAdviceSchema>;
 export type WorkflowTransition = z.infer<typeof WorkflowTransitionSchema>;
 export type Workflow = z.infer<typeof WorkflowSchema>;
 export type LocaleConfig = z.infer<typeof LocaleSchema>;
+export type RowLevelSecurityConfig = z.infer<typeof RowLevelSecuritySchema>;
+export type RoleAliasesConfig = z.infer<typeof RoleAliasesSchema>;
+export type EndUserPortalConfig = z.infer<typeof EndUserPortalSchema>;
 export type PermissionsConfig = z.infer<typeof PermissionsSchema>;
 export type FormUxAdvice = z.infer<typeof FormUxAdviceSchema>;
- 

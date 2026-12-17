@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/server/db/prisma";
 import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
 import { PublicFormGuard } from "@/components/dynamic/PublicFormGuard";
-import { isPublicFormEnabled, pickPublicEntity } from "@/lib/public-form/publicForm";
+import { getPublicFields, isPublicFormEnabled, pickPublicEntity } from "@/lib/public-form/publicForm";
 
 interface PageProps {
   params: Promise<{ appId: string }>;
@@ -56,7 +56,7 @@ export default async function PublicFormPage({ params }: PageProps) {
     );
   }
 
-  const publicFields = entity.fields.filter((field) => field.isPublic !== false);
+  const publicFields = getPublicFields(entity);
 
   if (publicFields.length === 0 || !isPublicFormEnabled(appSpec)) {
     return (
@@ -81,6 +81,8 @@ export default async function PublicFormPage({ params }: PageProps) {
       entityName={entity.entityName}
       entityDisplayName={entity.displayName || entity.entityName}
       fields={publicFields}
+      booking={entity.booking}
+      timezone={appSpec.locale.timezone}
       expiresAt={publicForm?.expiresAt}
       thankYouMessage={publicForm?.thankYouMessage}
       preventDuplicateField={publicForm?.preventDuplicateField}

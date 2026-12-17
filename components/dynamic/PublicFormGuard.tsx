@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Send, ShieldCheck } from "lucide-react";
 import { submitPublicRecordAction } from "@/server/actions/runtimeActions";
 import { DynamicForm } from "@/components/dynamic/DynamicForm";
-import { FieldSpec } from "@/lib/schemas/appSpecSchema";
+import { BookingConfig, FieldSpec } from "@/lib/schemas/appSpecSchema";
 
 interface PublicFormGuardProps {
   appId: string;
@@ -14,6 +14,8 @@ interface PublicFormGuardProps {
   entityName: string;
   entityDisplayName: string;
   fields: FieldSpec[];
+  booking?: BookingConfig;
+  timezone?: string;
   expiresAt?: string;
   thankYouMessage?: string;
   preventDuplicateField?: string;
@@ -26,6 +28,8 @@ export const PublicFormGuard: React.FC<PublicFormGuardProps> = ({
   entityName,
   entityDisplayName,
   fields,
+  booking,
+  timezone,
   expiresAt,
   thankYouMessage,
 }) => {
@@ -33,6 +37,7 @@ export const PublicFormGuard: React.FC<PublicFormGuardProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [honeypot, setHoneypot] = useState("");
+  const [slotRevision, setSlotRevision] = useState(0);
   const [mountedAt] = useState<number>(() => Date.now());
 
   const handleSubmit = async (data: Record<string, unknown>) => {
@@ -56,6 +61,9 @@ export const PublicFormGuard: React.FC<PublicFormGuardProps> = ({
 
       if (!result.success) {
         setError(result.error || "Không thể gửi biểu mẫu. Vui lòng thử lại.");
+        if (booking?.publicSlots && /khung giờ|tài nguyên|lịch vừa/i.test(result.error ?? "")) {
+          setSlotRevision((value) => value + 1);
+        }
         return;
       }
 
@@ -97,7 +105,7 @@ export const PublicFormGuard: React.FC<PublicFormGuardProps> = ({
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
               <div className="space-y-1">
                 <h2 className="text-lg font-semibold text-emerald-950">
-                  Đã gửi thông tin thành công
+                  {booking ? "Đã đặt lịch thành công" : "Đã gửi thông tin thành công"}
                 </h2>
                 <p className="text-sm text-emerald-800">
                   {thankYouMessage || "Cảm ơn bạn đã hoàn thành biểu mẫu."}
@@ -129,8 +137,11 @@ export const PublicFormGuard: React.FC<PublicFormGuardProps> = ({
               <DynamicForm
                 appId={appId}
                 fields={fields}
+                booking={booking}
+                publicBooking={booking?.publicSlots ? { entityName, revision: slotRevision } : undefined}
+                timezone={timezone}
                 onSubmit={handleSubmit}
-                submitText="Gửi biểu mẫu"
+                submitText={booking ? "Đặt lịch" : "Gửi biểu mẫu"}
                 loading={isSubmitting}
               />
               {error && (

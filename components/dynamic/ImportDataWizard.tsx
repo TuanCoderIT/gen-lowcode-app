@@ -4,6 +4,7 @@ import React, { useState, useTransition, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { EntitySpec } from "@/lib/schemas/appSpecSchema";
 import { buildRuntimeZodSchema } from "@/lib/validation/buildRuntimeZod";
+import { prepareDocumentData } from "@/lib/validation/documentFields";
 import { bulkImportRecordsAction } from "@/server/actions/runtimeActions";
 import {
   Dialog,
@@ -180,7 +181,24 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
         }
       });
 
-      const parseResult = schema.safeParse(mappedRecord);
+      let prepared: Record<string, unknown>;
+      try {
+        for (const field of entity.fields) {
+          const value = mappedRecord[field.fieldName];
+          if (field.lineItems && typeof value === "string" && value) {
+            try {
+              mappedRecord[field.fieldName] = JSON.parse(value) as unknown;
+            } catch {
+              throw new Error(`${field.label}: ô dữ liệu cần chứa mảng JSON.`);
+            }
+          }
+        }
+        prepared = prepareDocumentData(entity.fields, mappedRecord);
+      } catch (error) {
+        invalidRows.push({ rowIndex: index + 2, data: mappedRecord, errors: [error instanceof Error ? error.message : "Chứng từ không hợp lệ."] });
+        return;
+      }
+      const parseResult = schema.safeParse(prepared);
       if (parseResult.success) {
         validRows.push(parseResult.data as Record<string, unknown>);
       } else {

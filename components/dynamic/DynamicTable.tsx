@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import {
   useReactTable,
   getCoreRowModel,
@@ -11,6 +12,7 @@ import {
   ColumnDef,
   OnChangeFn,
   SortingState,
+  RowSelectionState,
 } from "@tanstack/react-table";
 import { FieldSpec, LocaleConfig } from "@/lib/schemas/appSpecSchema";
 import {
@@ -29,6 +31,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   ArrowUpDown,
   Search,
@@ -43,6 +46,7 @@ export interface TableRecord {
   id: string;
   [key: string]: unknown;
 }
+type BatchResult = { success: boolean; error?: string; results?: { id: string; success: boolean; error?: string }[] };
 
 interface DynamicTableProps {
   appId?: string;
@@ -51,6 +55,10 @@ interface DynamicTableProps {
   data: TableRecord[];
   onEdit?: (record: TableRecord) => void;
   onDelete?: (id: string) => Promise<void> | void;
+  renderRecordActions?: (record: TableRecord) => React.ReactNode;
+  printHref?: (record: TableRecord) => string;
+  batchActions?: { id: string; label: string }[];
+  onRunBatch?: (id: string, records: TableRecord[]) => Promise<BatchResult>;
   loading?: boolean;
   sorting?: SortingState;
   onSortingChange?: OnChangeFn<SortingState>;
@@ -65,6 +73,10 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
   data,
   onEdit,
   onDelete,
+  renderRecordActions,
+  printHref,
+  batchActions,
+  onRunBatch,
   loading: externalLoading,
   sorting: controlledSorting,
   onSortingChange: onControlledSortingChange,
@@ -75,10 +87,18 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
   const [internalGlobalFilter, setInternalGlobalFilter] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [selection, setSelection] = useState<RowSelectionState>({});
+  const [batchId, setBatchId] = useState("");
+  const [batchResult, setBatchResult] = useState<BatchResult>();
+  const [batchFilterField, setBatchFilterField] = useState("");
+  const [batchFilterValue, setBatchFilterValue] = useState("");
+  const hasBatch = Boolean(batchActions?.length && onRunBatch);
 
   const loading = externalLoading || isPending;
   const sorting = controlledSorting ?? internalSorting;
   const globalFilter = controlledGlobalFilter ?? internalGlobalFilter;
+  const batchFilters = useMemo(() => hasBatch && batchFilterField && batchFilterValue
+    ? [{ id: batchFilterField, value: batchFilterValue }] : [], [hasBatch, batchFilterField, batchFilterValue]);
 
   const updateSorting: OnChangeFn<SortingState> = (updater) => {
     const nextSorting =
@@ -160,6 +180,7 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
     const cols: ColumnDef<TableRecord>[] = tableFields.map((field) => ({
       id: field.fieldName,
       accessorFn: (row) => row[field.fieldName],
+      filterFn: field.relation ? (row, columnId, value) => row.getValue(columnId) === value : undefined,
       header: ({ column }) => (
         <Button
           variant="ghost"
@@ -173,6 +194,7 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
       ),
       cell: ({ getValue }) => {
         const value = getValue();
+        if (field.dataType === "line_items") return Array.isArray(value) && value.length ? `${value.length} dòng` : "—";
         if (value === null || value === undefined || value === "") {
           return <span className="italic text-slate-400">-</span>;
         }
@@ -291,7 +313,7 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
         }
 
         // Format numbers
-        if (field.component === "NumberInput" || field.dataType === "number") {
+        if (field.component === "NumberInput" || field.dataType === "number" || field.dataType === "currency") {
           const num = Number(value);
           if (!isNaN(num)) {
             return (
@@ -308,8 +330,18 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
       },
     }));
 
+    if (hasBatch) {
+      cols.unshift({
+        id: "selection", enableSorting: false, enableGlobalFilter: false,
+        header: ({ table }) => <Checkbox aria-label="Chọn các dòng trên trang" disabled={loading}
+          checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() ? "indeterminate" : false)}
+          onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked === true)} />,
+        cell: ({ row }) => <Checkbox aria-label={`Chọn dòng ${row.index + 1}`} disabled={loading}
+          checked={row.getIsSelected()} onCheckedChange={(checked) => row.toggleSelected(checked === true)} />,
+      });
+    }
     // Action Column (Edit / Delete)
-    if (onEdit || onDelete) {
+    if (onEdit || onDelete || renderRecordActions || printHref) {
       cols.push({
         id: "actions",
         header: () => (
@@ -323,6 +355,10 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
 
           return (
             <div className="flex items-center justify-end gap-1">
+              {renderRecordActions?.(record)}
+              {printHref && <Button asChild size="sm" variant="outline">
+                <Link href={printHref(record)} target="_blank" rel="noopener" prefetch={false}>In</Link>
+              </Button>}
               {onEdit && (
                 <Button
                   variant="ghost"
@@ -370,7 +406,7 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
     }
 
     return cols;
-  }, [tableFields, onEdit, onDelete, deletingId, loading, relationLabels, locale]);
+  }, [tableFields, onEdit, onDelete, renderRecordActions, printHref, deletingId, loading, relationLabels, locale, hasBatch]);
 
   const table = useReactTable({
     data,
@@ -378,9 +414,13 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
     state: {
       sorting,
       globalFilter,
+      rowSelection: selection,
+      columnFilters: batchFilters,
     },
     onSortingChange: updateSorting,
     onGlobalFilterChange: updateGlobalFilter,
+    onRowSelectionChange: setSelection,
+    getRowId: (row) => row.id,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -391,6 +431,16 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
       },
     },
   });
+  const chosen = hasBatch ? table.getFilteredSelectedRowModel().rows : [];
+  const filtered = hasBatch ? table.getFilteredRowModel().rows : [];
+  const activeBatch = batchActions?.find((action) => action.id === batchId)?.id ?? "";
+  const labelField = tableFields.find((field) => field.dataType === "string" && !field.relation && !field.options?.length);
+  const batchErrors = batchResult?.results?.filter((item) => !item.success) ?? [];
+  const batchRelation = relationFields.find((field) => field.fieldName === batchFilterField)?.relation;
+  const relationValues = batchRelation ? [...new Set(data.flatMap((row) => {
+    const value = row[batchFilterField];
+    return typeof value === "string" && value ? [value] : [];
+  }))] : [];
 
   return (
     <div className="space-y-4 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -413,6 +463,48 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
           bản ghi
         </div>
       </div>
+
+      {hasBatch && <div className="space-y-2 rounded-lg border p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {relationFields.length > 0 && <select aria-label="Lọc theo liên kết" disabled={loading}
+            className="h-8 rounded-md border bg-background px-2 text-sm" value={batchFilterField}
+            onChange={(event) => { setBatchFilterField(event.target.value); setBatchFilterValue(""); setSelection({}); }}>
+            <option value="">Lọc theo</option>
+            {relationFields.map((field) => <option key={field.fieldName} value={field.fieldName}>{field.label}</option>)}
+          </select>}
+          {batchRelation && <select aria-label="Giá trị liên kết" disabled={loading}
+            className="h-8 rounded-md border bg-background px-2 text-sm" value={batchFilterValue}
+            onChange={(event) => { setBatchFilterValue(event.target.value); setSelection({}); }}>
+            <option value="">Tất cả</option>
+            {relationValues.map((value) => <option key={value} value={value}>{relationLabels[batchFilterField]?.[value] ?? value}</option>)}
+          </select>}
+          <span className="text-sm font-medium">Đã chọn {chosen.length} dòng</span>
+          <Button type="button" size="sm" variant="outline" disabled={loading || filtered.length === 0 || filtered.length > 100}
+            onClick={() => setSelection(Object.fromEntries(filtered.map((row) => [row.id, true])))}>Chọn các dòng đang lọc</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={loading || Object.keys(selection).length === 0}
+            onClick={() => setSelection({})}>Bỏ chọn</Button>
+          <select aria-label="Hành động hàng loạt" className="h-8 rounded-md border bg-background px-2 text-sm" disabled={loading}
+            value={activeBatch} onChange={(event) => setBatchId(event.target.value)}>
+            <option value="">Chọn hành động</option>
+            {batchActions?.map((action) => <option key={action.id} value={action.id}>{action.label}</option>)}
+          </select>
+          <Button type="button" size="sm" disabled={loading || !activeBatch || chosen.length === 0 || chosen.length > 100}
+            onClick={() => startTransition(async () => {
+              if (!onRunBatch) return;
+              setBatchResult(undefined);
+              const result = await onRunBatch(activeBatch, chosen.map((row) => row.original));
+              setBatchResult(result);
+              if (result.results) setSelection(Object.fromEntries(result.results.filter((item) => !item.success).map((item) => [item.id, true])));
+            })}>Thực hiện</Button>
+        </div>
+        {batchResult && <div role="status" className="space-y-1 text-sm">
+          {!batchResult.success && <p className="text-destructive">{batchResult.error}</p>}
+          {batchResult.results && <p>Thành công {batchResult.results.length - batchErrors.length}/{batchResult.results.length} dòng.</p>}
+          {batchErrors.map((item) => <p className="text-destructive" key={item.id}>
+            {String((labelField && data.find((row) => row.id === item.id)?.[labelField.fieldName]) || item.id)} · {item.error}
+          </p>)}
+        </div>}
+      </div>}
 
       {/* Table Content */}
       <div className="overflow-hidden rounded-lg border border-slate-100 dark:border-slate-800">

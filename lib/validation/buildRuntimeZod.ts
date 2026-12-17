@@ -226,7 +226,10 @@ export function buildRuntimeZodSchema(fields: FieldSpec[]) {
       : field;
     let schema: z.ZodTypeAny;
 
-    if (
+    if (runtimeField.dataType === "line_items") {
+      const rows = z.array(z.record(z.string(), z.unknown())).max(runtimeField.lineItems?.maxRows ?? 100);
+      schema = runtimeField.required ? rows.min(1, "Cần ít nhất một dòng.") : rows.optional();
+    } else if (
       runtimeField.component === "NumberInput" ||
       runtimeField.dataType === "number"
     ) {

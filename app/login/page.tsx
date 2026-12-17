@@ -4,6 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
+import { getPostLoginRedirectAction } from "@/server/actions/authActions";
 import {
   AlertCircle,
   ArrowLeft,
@@ -45,7 +46,12 @@ export default function LoginPage() {
           return;
         }
 
-        router.push("/");
+        const callbackUrl =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("callbackUrl") || undefined
+            : undefined;
+        const redirectTarget = await getPostLoginRedirectAction(callbackUrl);
+        router.push(redirectTarget);
         router.refresh();
       } catch {
         setError("Đã xảy ra sự cố khi đăng nhập. Vui lòng thử lại.");

@@ -92,13 +92,9 @@ export const TemplateGallery: React.FC = () => {
 
         // Sinh dữ liệu mẫu cho TOÀN BỘ bảng theo thứ tự topological
         // (cha trước → con sau, FK liên kết thực tế)
-        const mockResult = await generateAllMockDataAction(
-          result.app.appId,
-          5
-        );
-        if (!mockResult.success) {
-          // Vẫn chuyển trang ngay dù sinh data thất bại (app đã tạo thành công)
-          console.warn("Template mock data warning:", mockResult.error);
+        if (template.seedSample !== false) {
+          const mockResult = await generateAllMockDataAction(result.app.appId, 5);
+          if (!mockResult.success) console.warn("Template mock data warning:", mockResult.error);
         }
 
         // Đóng preview nếu đang mở

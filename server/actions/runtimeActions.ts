@@ -6,6 +6,14 @@ import { FileStorageError, storeFile } from "@/server/services/fileStorage";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/server/db/prisma";
 import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
+import { businessRecordScope, prepareBusinessRecord, prepareDocumentRecord } from "@/server/services/businessRecords";
+import { hasDocumentFields } from "@/lib/validation/documentFields";
+import { assertGroupRecordWrite, recordAccessScope } from "@/server/services/groupAccess";
+import { isGroupPrivate } from "@/lib/security/groupAccess";
+import type { EntitySpec } from "@/lib/schemas/appSpecSchema";
+import { assertBookingAvailable, assertPublicBookingSlot, createManyBookingAware, withBookingTransaction } from "@/server/services/bookingRecords";
+import { getStockFields } from "@/lib/workflow/businessRules";
+import { findStockPosting } from "@/server/services/stockPosting";
 import { getReferencingFields } from "@/lib/relations/relationUtils";
 import { triggerAppWebhook } from "@/server/services/triggerWebhook";
 import { checkPublicFormRateLimit } from "@/server/security/rateLimiter";
@@ -14,8 +22,10 @@ import { logger } from "@/server/services/logger";
 import { requireAppRole } from "@/server/security/rbac";
 import {
   getPublicFields,
+  allowsPublicRelationLookup,
   isPublicFormEnabled,
   isPublicFormExpired,
+  pickPublicEntity,
   validatePublicSubmission,
 } from "@/lib/public-form/publicForm";
 import {
@@ -72,6 +82,11 @@ const MAX_PUBLIC_LOOKUP_RECORDS = 1000;
 const MAX_PAGE_SIZE = 200;
 const SYSTEM_ENTITY_ERROR = "Không được thao tác trực tiếp trên dữ liệu hệ thống.";
 
+async function getRecordSpec(appId: string) {
+  const app = await prisma.appDefinition.findUnique({ where: { appId }, select: { spec: true } });
+  return AppSpecSchema.safeParse(app?.spec).data;
+}
+
 /**
  * Người không phải thành viên chỉ được đọc id và cột hiển thị của thực thể đích,
  * khi biểu mẫu công khai đang mở và có trường liên kết công khai trỏ tới nó.
@@ -82,9 +97,11 @@ async function getPublicLookupField(appId: string, entityName: string) {
   if (!parsed.success || !isPublicFormEnabled(parsed.data) || isPublicFormExpired(parsed.data)) {
     return null;
   }
+  if (!allowsPublicRelationLookup(parsed.data, entityName)) return null;
   const relation = parsed.data.entities
     .flatMap(getPublicFields)
-    .find((field) => field.relation?.targetEntity === entityName)?.relation;
+    .flatMap((field) => [field.relation, ...(field.lineItems?.columns.map((column) => column.relation) ?? [])])
+    .find((link) => link?.targetEntity === entityName);
   return relation?.displayField ?? null;
 }
 
@@ -126,6 +143,9 @@ export async function getRecords(
       };
     }
 
+    const spec = await getRecordSpec(appId);
+    const whereClause = { appId, entityName, ...(spec && await recordAccessScope(spec, appId, entityName, authCheck, "read")) };
+
     const isPaginated = typeof options?.pageSize === "number" && options.pageSize > 0;
     const page = Math.max(1, options?.page || 1);
     const pageSize = Math.min(options?.pageSize || 20, MAX_PAGE_SIZE);
@@ -135,18 +155,18 @@ export async function getRecords(
 
     if (isPaginated) {
       totalCount = await prisma.appDataRecord.count({
-        where: { appId, entityName },
+        where: whereClause,
       });
 
       records = await prisma.appDataRecord.findMany({
-        where: { appId, entityName },
+        where: whereClause,
         orderBy: { createdAt: options?.sortOrder || "desc" },
         skip: (page - 1) * pageSize,
         take: pageSize,
       });
     } else {
       records = await prisma.appDataRecord.findMany({
-        where: { appId, entityName },
+        where: whereClause,
         orderBy: { createdAt: options?.sortOrder || "desc" },
         take: MAX_RECORDS_PER_QUERY,
       });
@@ -372,6 +392,17 @@ async function checkDeleteReferentialIntegrity(
   if (!parsedSpec.success) return { allowed: true };
 
   const referencingFields = getReferencingFields(parsedSpec.data, entityName);
+  for (const entity of parsedSpec.data.entities) {
+    for (const field of entity.fields) {
+      for (const column of field.lineItems?.columns ?? []) {
+        if (column.relation?.targetEntity !== entityName) continue;
+        const count = await prisma.appDataRecord.count({
+          where: { appId, entityName: entity.entityName, data: { path: [field.fieldName], array_contains: [{ [column.fieldName]: recordId }] } },
+        });
+        if (count) return { allowed: false, error: `Bản ghi đang được dùng trong "${field.label}" của bảng "${entity.displayName}".` };
+      }
+    }
+  }
   for (const ref of referencingFields) {
     const refCount = await prisma.appDataRecord.count({
       where: {
@@ -408,6 +439,7 @@ export async function createRecord(
 
     let currentUserId: string | undefined;
     let effectiveRole = actorRole || "Admin";
+    let entity: EntitySpec | undefined;
 
     if (entityName !== "__system_audit") {
       const authCheck = await requireAppRole(appId, "EDITOR");
@@ -416,6 +448,15 @@ export async function createRecord(
       }
       currentUserId = authCheck.userId;
       effectiveRole = authCheck.role || effectiveRole;
+      const spec = await getRecordSpec(appId);
+      entity = spec?.entities.find((item) => item.entityName === entityName);
+      if (entity?.booking?.status && data[entity.booking.status.field] == null) {
+        data = { ...data, [entity.booking.status.field]: entity.booking.status.initial };
+      }
+      if (entity && (entity.business || hasDocumentFields(entity.fields))) {
+        data = await prepareBusinessRecord(prisma, appId, entity, data, authCheck);
+      }
+      await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck, data);
 
       const relationCheck = await validateRelationReferences(
         appId,
@@ -427,7 +468,9 @@ export async function createRecord(
       }
     }
 
-    const newRecord = await prisma.appDataRecord.create({
+    const newRecord = await withBookingTransaction(entity, async (db) => {
+      await assertBookingAvailable(db, appId, entity, data);
+      return db.appDataRecord.create({
       data: {
         appId,
         entityName,
@@ -435,6 +478,7 @@ export async function createRecord(
         createdBy: currentUserId || null,
         updatedBy: currentUserId || null,
       },
+      });
     });
 
     if (entityName !== "__system_audit") {
@@ -488,6 +532,8 @@ export async function updateRecord(
 
     let currentUserId: string | undefined;
     let effectiveRole = actorRole || "Admin";
+    let businessWhere: Prisma.AppDataRecordWhereInput | undefined;
+    let entity: EntitySpec | undefined;
 
     if (entityName !== "__system_audit") {
       const authCheck = await requireAppRole(appId, "EDITOR");
@@ -497,6 +543,45 @@ export async function updateRecord(
       currentUserId = authCheck.userId;
       effectiveRole = authCheck.role || effectiveRole;
 
+      const spec = await getRecordSpec(appId);
+      await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck);
+      const policy = spec ? await recordAccessScope(spec, appId, entityName, authCheck, "write") : {};
+      if (policy.createdBy) {
+        const existingRecord = await prisma.appDataRecord.findFirst({
+          where: { id, appId, entityName },
+          select: { createdBy: true },
+        });
+        if (!existingRecord || existingRecord.createdBy !== policy.createdBy) {
+          return {
+            success: false,
+            error: "Bạn chỉ có quyền chỉnh sửa bản ghi do chính mình tạo.",
+          };
+        }
+      }
+
+      if (policy.createdBy) businessWhere = { id, appId, entityName, ...policy };
+      entity = spec?.entities.find((item) => item.entityName === entityName);
+      const stockFields = spec ? getStockFields(spec, entityName) : new Set<string>();
+      if (entity && (entity.groupAccess || entity.booking || entity.business || hasDocumentFields(entity.fields) || stockFields.size)) {
+        const scope = { id, appId, entityName, ...policy };
+        const record = await prisma.appDataRecord.findFirst({ where: scope });
+        if (!record) return { success: false, error: "Bạn không có quyền sửa bản ghi này." };
+        if (entity.fields.some((field) => field.lineItems) && await findStockPosting(prisma, appId, entityName, id)) {
+          return { success: false, error: "Chứng từ đã chốt tồn kho, không thể sửa." };
+        }
+        const existing = record.data as Record<string, unknown>;
+        const merged = { ...existing, ...data };
+        for (const field of stockFields) {
+          if (Object.hasOwn(data, field) && data[field] !== existing[field]) {
+            return { success: false, error: "Để thay đổi tồn kho, hãy chốt một chứng từ nhập hoặc xuất." };
+          }
+          merged[field] = existing[field];
+        }
+        data = entity.business || hasDocumentFields(entity.fields) || stockFields.size
+          ? await prepareBusinessRecord(prisma, appId, entity, merged, authCheck, { existing }) : merged;
+        await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck, data);
+        businessWhere = { ...scope, updatedAt: record.updatedAt };
+      }
       const relationCheck = await validateRelationReferences(
         appId,
         entityName,
@@ -507,13 +592,17 @@ export async function updateRecord(
       }
     }
 
-    await prisma.appDataRecord.updateMany({
-      where: { id, appId, entityName },
+    const changed = await withBookingTransaction(entity, async (db) => {
+      await assertBookingAvailable(db, appId, entity, data, id);
+      return db.appDataRecord.updateMany({
+      where: businessWhere ?? { id, appId, entityName },
       data: {
         data: data as Prisma.InputJsonValue,
         updatedBy: currentUserId || null,
       },
+      });
     });
+    if (businessWhere && changed.count !== 1) return { success: false, error: "Bản ghi đã thay đổi. Vui lòng tải lại." };
 
     if (entityName !== "__system_audit") {
       await prisma.appDataRecord.create({
@@ -564,6 +653,7 @@ export async function deleteRecord(
     }
 
     let effectiveRole = actorRole || "Admin";
+    let businessWhere: Prisma.AppDataRecordWhereInput | undefined;
 
     if (entityName !== "__system_audit") {
       const authCheck = await requireAppRole(appId, "EDITOR");
@@ -572,6 +662,35 @@ export async function deleteRecord(
       }
       effectiveRole = authCheck.role || effectiveRole;
 
+      const spec = await getRecordSpec(appId);
+      await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck);
+      const policy = spec ? await recordAccessScope(spec, appId, entityName, authCheck, "write") : {};
+      if (policy.createdBy) {
+        const existingRecord = await prisma.appDataRecord.findFirst({
+          where: { id, appId, entityName },
+          select: { createdBy: true },
+        });
+        if (!existingRecord || existingRecord.createdBy !== policy.createdBy) {
+          return {
+            success: false,
+            error: "Bạn chỉ có quyền xóa bản ghi do chính mình tạo.",
+          };
+        }
+      }
+
+      const entity = spec?.entities.find((item) => item.entityName === entityName);
+      if (Object.keys(policy).length || entity?.business) {
+        businessWhere = { id, appId, entityName, ...policy };
+      }
+      if (entity?.fields.some((field) => field.lineItems)) {
+        const scope = { id, appId, entityName, ...policy };
+        const record = await prisma.appDataRecord.findFirst({ where: scope, select: { updatedAt: true } });
+        if (!record) return { success: false, error: "Bạn không có quyền xóa bản ghi này." };
+        if (await findStockPosting(prisma, appId, entityName, id)) {
+          return { success: false, error: "Chứng từ đã chốt tồn kho, không thể xóa." };
+        }
+        businessWhere = { ...scope, updatedAt: record.updatedAt };
+      }
       const integrityCheck = await checkDeleteReferentialIntegrity(
         appId,
         entityName,
@@ -582,9 +701,10 @@ export async function deleteRecord(
       }
     }
 
-    await prisma.appDataRecord.deleteMany({
-      where: { id, appId, entityName },
+    const removed = await prisma.appDataRecord.deleteMany({
+      where: businessWhere ?? { id, appId, entityName },
     });
+    if (businessWhere && removed.count !== 1) return { success: false, error: "Bạn không có quyền xóa bản ghi này." };
 
     if (entityName !== "__system_audit") {
       await prisma.appDataRecord.create({
@@ -641,16 +761,25 @@ export async function bulkImportRecordsAction(
     if (!records.length) {
       return { success: false, error: "Không có dữ liệu hợp lệ để nhập" };
     }
+    const spec = await getRecordSpec(appId);
+    const entity = spec?.entities.find((item) => item.entityName === entityName);
+    if (entity && (entity.business || hasDocumentFields(entity.fields))) {
+      const validated = [];
+      for (const record of records) validated.push(await prepareBusinessRecord(prisma, appId, entity, record, authCheck));
+      records = validated;
+    }
+    await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck);
+    if (entity?.groupAccess?.restrictEditors && authCheck.role === "EDITOR") {
+      for (const record of records) await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck, record);
+    }
 
-    await prisma.appDataRecord.createMany({
-      data: records.map((r) => ({
+    await createManyBookingAware(appId, entity, records.map((r) => ({
         appId,
         entityName,
         data: r as Prisma.InputJsonValue,
         createdBy: authCheck.userId || null,
         updatedBy: authCheck.userId || null,
-      })),
-    });
+    })));
 
     await prisma.appDataRecord.create({
       data: {
@@ -684,6 +813,12 @@ export async function getAuditLogsAction(
     const authCheck = await requireAppRole(appId, "VIEWER");
     if (!authCheck.authorized) {
       return { success: false, error: authCheck.error };
+    }
+    const spec = await getRecordSpec(appId);
+    if (authCheck.role !== "ADMIN" && authCheck.role !== "OWNER" && spec
+      && spec.entities.some((entity) => isGroupPrivate(spec, entity.entityName)
+        || Object.keys(businessRecordScope(spec, entity.entityName, authCheck, "read")).length)) {
+      return { success: true, data: [] };
     }
 
     const logs = await prisma.appDataRecord.findMany({
@@ -803,7 +938,16 @@ export async function submitPublicRecordAction(
     if (!checked.success) {
       return { success: false, error: checked.error };
     }
-    const sanitizedData = checked.data;
+    const entity = spec.entities.find((item) => item.entityName === entityName);
+    if (entity?.booking && pickPublicEntity(spec)?.entityName !== entityName) {
+      return { success: false, error: "Biểu mẫu này không nhận lịch hẹn." };
+    }
+    if (entity?.booking?.status) checked.data[entity.booking.status.field] = entity.booking.status.initial;
+    const sanitizedData = entity?.business
+      ? await prepareBusinessRecord(prisma, appId, entity, checked.data, {})
+      : entity && hasDocumentFields(entity.fields)
+        ? await prepareDocumentRecord(prisma, appId, entity, checked.data)
+        : checked.data;
 
     // Kiểm tra chống trùng lặp trực tiếp trên CSDL
     const duplicateField = spec.publicForm?.preventDuplicateField;
@@ -826,32 +970,29 @@ export async function submitPublicRecordAction(
     }
 
     // 5. Lưu bản ghi
-    const newRecord = await prisma.appDataRecord.create({
-      data: {
-        appId,
-        entityName,
-        data: sanitizedData as Prisma.InputJsonValue,
-      },
-    });
-
-    // 6. Ghi Audit Log
-    await prisma.appDataRecord.create({
-      data: {
-        appId,
-        entityName: "__system_audit",
+    const newRecord = await withBookingTransaction(entity, async (db) => {
+      assertPublicBookingSlot(entity, spec.locale.timezone, sanitizedData);
+      await assertBookingAvailable(db, appId, entity, sanitizedData, undefined, spec);
+      const record = await db.appDataRecord.create({ data: { appId, entityName, data: sanitizedData as Prisma.InputJsonValue } });
+      await db.appDataRecord.create({
         data: {
-          action: "PUBLIC_FORM_SUBMIT",
-          targetEntity: entityName,
-          recordId: newRecord.id,
-          details: JSON.stringify(sanitizedData),
-          summary: `Khách gửi biểu mẫu công khai trong ${entityName}`,
-          timestamp: new Date().toISOString(),
-          actorRole: "Khách (Public Form)",
+          appId,
+          entityName: "__system_audit",
+          data: {
+            action: "PUBLIC_FORM_SUBMIT",
+            targetEntity: entityName,
+            recordId: record.id,
+            details: JSON.stringify(sanitizedData),
+            summary: `Khách gửi biểu mẫu công khai trong ${entityName}`,
+            timestamp: new Date().toISOString(),
+            actorRole: "Khách (Public Form)",
+          },
         },
-      },
+      });
+      return record;
     });
 
-    // 7. Trigger Webhook
+    // 6. Trigger Webhook
     triggerAppWebhook(appId, {
       event: "RECORD_CREATED",
       entityName,

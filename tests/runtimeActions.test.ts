@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   recordUpdateMany: vi.fn(),
   recordDeleteMany: vi.fn(),
   recordCount: vi.fn(),
+  transaction: vi.fn(),
   writeFile: vi.fn(),
   mkdir: vi.fn(),
 }));
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/server/security/rbac", () => ({ requireAppRole: mocks.requireAppRole }));
 vi.mock("@/server/db/prisma", () => ({
   prisma: {
+    $transaction: mocks.transaction,
     appDefinition: { findUnique: mocks.appFindUnique },
     appDataRecord: {
       findMany: mocks.recordFindMany,
@@ -40,11 +42,126 @@ import {
   deleteRecord,
   getRecords,
   updateRecord,
+  submitPublicRecordAction,
   uploadFileAction,
 } from "@/server/actions/runtimeActions";
+import { stockPostingId } from "@/server/services/stockPosting";
 
 const DENIED = { authorized: false, error: "Bạn không phải thành viên của ứng dụng này và không có quyền truy cập." };
 const EDITOR = { authorized: true, role: "EDITOR", userId: "user_1" };
+
+it("public form giữ chỗ qua giao dịch và từ chối lịch chồng giờ kể cả khi khách gửi trạng thái hủy", async () => {
+  const booking = {
+    resourceField: "room", startField: "start", endField: "end",
+    status: { field: "status", initial: "booked", blocking: ["booked"] },
+  };
+  const input = { room: "r1", start: "2026-12-17T02:00:00.000Z", end: "2026-12-17T03:00:00.000Z", status: "cancelled" };
+  mocks.appFindUnique.mockResolvedValue({ spec: {
+    appId: "app_booking", appName: "Đặt lịch", publicForm: { isEnabled: true },
+    entities: [{ entityName: "Booking", tableName: "bookings", displayName: "Lịch hẹn", booking, fields: [
+      { fieldName: "room", label: "Phòng", dataType: "string", component: "Select", required: true,
+        options: [{ label: "Phòng 1", value: "r1" }] },
+      { fieldName: "start", label: "Bắt đầu", dataType: "date", component: "DatePicker", required: true },
+      { fieldName: "end", label: "Kết thúc", dataType: "date", component: "DatePicker", required: true },
+      { fieldName: "status", label: "Trạng thái", dataType: "string", component: "Select", options: [
+        { label: "Đã đặt", value: "booked" }, { label: "Đã hủy", value: "cancelled" },
+      ] },
+    ] }],
+  } });
+  mocks.transaction.mockImplementation((work) => work({ appDataRecord: { findMany: mocks.recordFindMany, create: mocks.recordCreate } }));
+  mocks.recordFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ data: { ...input, status: "booked", privateNote: "Không trả về dữ liệu này" } }]);
+  mocks.recordCreate.mockResolvedValue({ id: "appointment_1" });
+
+  expect(await submitPublicRecordAction("app_booking", "Booking", input)).toEqual({ success: true, id: "appointment_1" });
+  expect(mocks.recordCreate).toHaveBeenCalledWith({ data: { appId: "app_booking", entityName: "Booking", data: { ...input, status: "booked" } } });
+  expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
+  mocks.recordCreate.mockClear();
+  expect(await submitPublicRecordAction("app_booking", "Booking", input)).toEqual({
+    success: false, error: "Tài nguyên đã có lịch trong khung giờ này. Vui lòng chọn giờ khác.",
+  });
+  expect(mocks.recordCreate).not.toHaveBeenCalled();
+});
+
+it("từ chối sửa hoặc xóa chứng từ đã ghi biến động tồn", async () => {
+  const appId = "app_1";
+  const entityName = "Sale";
+  const id = "sale_1";
+  const updatedAt = new Date("2025-08-08T09:30:00.000Z");
+  const record = { id, updatedAt, data: { items: [{ id: "row_1", qty: 2 }] } };
+  const posted = { id: stockPostingId(appId, entityName, id), data: { actionId: "post" } };
+  mocks.requireAppRole.mockResolvedValue(EDITOR);
+  mocks.appFindUnique.mockResolvedValue({ spec: {
+    appId, appName: "Bán hàng",
+    entities: [{ entityName, tableName: "sales", displayName: "Đơn bán", fields: [{
+      fieldName: "items", label: "Dòng hàng", dataType: "line_items", component: "LineItems",
+      lineItems: { columns: [{ fieldName: "qty", label: "Số lượng", dataType: "number" }] },
+    }] }],
+  } });
+  mocks.recordFindFirst.mockResolvedValueOnce(record).mockResolvedValueOnce(posted)
+    .mockResolvedValueOnce(record).mockResolvedValueOnce(posted);
+
+  expect((await updateRecord(id, appId, entityName, { items: [] })).error).toContain("đã chốt tồn kho");
+  expect((await deleteRecord(id, appId, entityName)).error).toContain("đã chốt tồn kho");
+  expect(mocks.recordUpdateMany).not.toHaveBeenCalled();
+  expect(mocks.recordDeleteMany).not.toHaveBeenCalled();
+});
+
+it("tính lại tiền từ các dòng và từ chối mặt hàng liên kết không tồn tại khi tạo chứng từ", async () => {
+  const spec = {
+    appId: "app_1", appName: "Bán hàng",
+    entities: [{
+      entityName: "Sale", tableName: "sales", displayName: "Đơn bán",
+      fields: [{
+        fieldName: "items", label: "Dòng hàng", dataType: "line_items", component: "LineItems", required: true,
+        lineItems: { columns: [
+          { fieldName: "product", label: "Mặt hàng", dataType: "string", required: true,
+            relation: { targetEntity: "Product", displayField: "name" } },
+          { fieldName: "price", label: "Đơn giá", dataType: "currency", required: true },
+        ] },
+      }, {
+        fieldName: "total", label: "Tổng", dataType: "currency", component: "CurrencyInput",
+        formula: { operation: "value", operands: [{ kind: "sum", items: "items", column: "price" }] },
+      }],
+    }, {
+      entityName: "Product", tableName: "products", displayName: "Mặt hàng",
+      fields: [{ fieldName: "name", label: "Tên", dataType: "string", component: "TextInput" }],
+    }],
+  };
+  const items = [{ id: "line_1", product: "product_1", price: 25000 }];
+  mocks.requireAppRole.mockResolvedValue(EDITOR);
+  mocks.appFindUnique.mockResolvedValue({ spec });
+  mocks.recordCreate.mockResolvedValue({ id: "sale_1" });
+  mocks.recordCount.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+  expect((await createRecord("app_1", "Sale", { items, total: 1 })).success).toBe(true);
+  expect(mocks.recordCreate).toHaveBeenCalledWith({ data: expect.objectContaining({
+    entityName: "Sale", data: { items, total: 25000 },
+  }) });
+  mocks.recordCreate.mockClear();
+  expect((await createRecord("app_1", "Sale", { items, total: 1 })).error).toContain("liên kết không hợp lệ");
+  expect(mocks.recordCreate).not.toHaveBeenCalled();
+});
+
+it("giữ trạng thái được quản lý khi sửa bản ghi qua CRUD thông thường", async () => {
+  const spec = {
+    appId: "app_1", appName: "Đề nghị",
+    entities: [{
+      entityName: "Request", tableName: "requests", displayName: "Đề nghị",
+      fields: [{ fieldName: "status", label: "Trạng thái", dataType: "string", component: "Select",
+        options: [{ label: "Chờ", value: "pending" }, { label: "Đã duyệt", value: "approved" }] }],
+      business: { actions: [], managedFields: [{ field: "status", initialValue: "pending" }] },
+    }],
+  };
+  const updatedAt = new Date("2025-08-08T09:30:00.000Z");
+  mocks.requireAppRole.mockResolvedValue(EDITOR);
+  mocks.appFindUnique.mockResolvedValue({ spec });
+  mocks.recordFindFirst.mockResolvedValue({ updatedAt, data: { status: "pending" } });
+  mocks.recordUpdateMany.mockResolvedValue({ count: 1 });
+  expect((await updateRecord("r1", "app_1", "Request", { status: "approved" })).success).toBe(true);
+  expect(mocks.recordUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+    where: expect.objectContaining({ updatedAt }),
+    data: expect.objectContaining({ data: { status: "pending" } }),
+  }));
+});
 
 const buildSpec = (fileIsPublic: boolean, publicFormEnabled = true) => ({
   appId: "app_1",
@@ -228,5 +345,95 @@ describe("uploadFileAction", () => {
     const result = await uploadFileAction(uploadForm("bao-cao.pdf"));
     expect(result).toMatchObject({ success: true, type: "application/pdf" });
     expect(result.url).toMatch(/^\/uploads\/.+_bao-cao\.pdf$/);
+  });
+});
+
+describe("Row-Level Security (RLS)", () => {
+  const buildRlsSpec = (editorScope: "all" | "own" = "own") => ({
+    appId: "app_rls",
+    appName: "Cổng Sinh Viên",
+    permissions: {
+      rowLevelSecurity: {
+        enabled: true,
+        editorScope,
+        viewerScope: "own",
+        publicReadEntities: ["MonHoc"],
+      },
+    },
+    entities: [
+      {
+        entityName: "DiemThi",
+        tableName: "diem_thi",
+        displayName: "Điểm thi",
+        fields: [{ fieldName: "diem", label: "Điểm", dataType: "number", component: "NumberInput" }],
+      },
+      {
+        entityName: "MonHoc",
+        tableName: "mon_hoc",
+        displayName: "Môn học",
+        fields: [{ fieldName: "ten", label: "Tên", dataType: "string", component: "TextInput" }],
+      },
+    ],
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("VIEWER chỉ được lọc dữ liệu của chính mình khi RLS bật", async () => {
+    mocks.requireAppRole.mockResolvedValue({ authorized: true, role: "VIEWER", userId: "sv_01" });
+    mocks.appFindUnique.mockResolvedValue({ spec: buildRlsSpec() });
+    mocks.recordFindMany.mockResolvedValue([]);
+
+    const res = await getRecords("app_rls", "DiemThi");
+    expect(res.success).toBe(true);
+    expect(mocks.recordFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { appId: "app_rls", entityName: "DiemThi", createdBy: "sv_01" },
+      })
+    );
+  });
+
+  it("VIEWER đọc được toàn bộ các bảng trong publicReadEntities", async () => {
+    mocks.requireAppRole.mockResolvedValue({ authorized: true, role: "VIEWER", userId: "sv_01" });
+    mocks.appFindUnique.mockResolvedValue({ spec: buildRlsSpec() });
+    mocks.recordFindMany.mockResolvedValue([]);
+
+    const res = await getRecords("app_rls", "MonHoc");
+    expect(res.success).toBe(true);
+    expect(mocks.recordFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { appId: "app_rls", entityName: "MonHoc" },
+      })
+    );
+  });
+
+  it("EDITOR có editorScope='own' bị chặn sửa/xóa bản ghi của người khác", async () => {
+    mocks.requireAppRole.mockResolvedValue({ authorized: true, role: "EDITOR", userId: "sv_01" });
+    mocks.appFindUnique.mockResolvedValue({ spec: buildRlsSpec("own") });
+    mocks.recordFindFirst.mockResolvedValue({ createdBy: "sv_02" });
+
+    const upd = await updateRecord("rec_1", "app_rls", "DiemThi", { diem: 9 });
+    expect(upd.success).toBe(false);
+    expect(upd.error).toMatch(/chính mình tạo/);
+    expect(mocks.recordUpdateMany).not.toHaveBeenCalled();
+
+    const del = await deleteRecord("rec_1", "app_rls", "DiemThi");
+    expect(del.success).toBe(false);
+    expect(del.error).toMatch(/chính mình tạo/);
+    expect(mocks.recordDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("ADMIN luôn đọc toàn bộ bản ghi kể cả khi RLS bật", async () => {
+    mocks.requireAppRole.mockResolvedValue({ authorized: true, role: "ADMIN", userId: "admin_1" });
+    mocks.recordFindMany.mockResolvedValue([]);
+
+    const res = await getRecords("app_rls", "DiemThi");
+    expect(res.success).toBe(true);
+    expect(mocks.recordFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { appId: "app_rls", entityName: "DiemThi" },
+      })
+    );
   });
 });

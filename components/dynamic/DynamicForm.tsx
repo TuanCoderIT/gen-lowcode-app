@@ -4,8 +4,12 @@ import React, { useTransition } from "react";
 import { useForm, Controller } from "react-hook-form";
 import type { Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { EntitySpec, FieldSpec, Workflow } from "@/lib/schemas/appSpecSchema";
+import { BookingConfig, EntitySpec, FieldSpec, Workflow } from "@/lib/schemas/appSpecSchema";
+import { toBookingIso, wallTime, wallTimeToIso, type TimeSlot } from "@/lib/booking/booking";
+import { PublicBookingSlots } from "@/components/dynamic/fields/PublicBookingSlots";
 import { buildRuntimeZodSchema } from "@/lib/validation/buildRuntimeZod";
+import { DocumentFieldError, prepareDocumentData } from "@/lib/validation/documentFields";
+import { LineItemsInput } from "@/components/dynamic/fields/LineItemsInput";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -41,6 +45,9 @@ interface DynamicFormProps {
   appId?: string;
   entities?: EntitySpec[];
   workflow?: Workflow;
+  booking?: BookingConfig;
+  publicBooking?: { entityName: string; revision: number };
+  timezone?: string;
   fields: FieldSpec[];
   onSubmit: (data: Record<string, unknown>) => Promise<void> | void;
   defaultValues?: Record<string, unknown>;
@@ -71,6 +78,9 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
   appId,
   entities,
   workflow,
+  booking,
+  publicBooking,
+  timezone = "Asia/Ho_Chi_Minh",
   fields,
   onSubmit,
   defaultValues,
@@ -80,14 +90,25 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
 }) => {
   const [isPending, startTransition] = useTransition();
   const loading = externalLoading || isPending;
+  const slotsConfig = publicBooking ? booking?.publicSlots : undefined;
+  const startField = booking?.startField;
+  const endField = booking?.endField;
 
   const resolver = React.useCallback<Resolver<Record<string, unknown>>>(
     async (values, context, options) => {
+      if (slotsConfig && startField && endField && (!values[startField] || !values[endField])) {
+        return { values: {}, errors: { [startField]: { type: "required", message: "Vui lòng chọn một khung giờ còn trống." } } };
+      }
       const visibleFields = getVisibleFields(fields, values);
       const schema = buildRuntimeZodSchema(visibleFields);
-      return zodResolver(schema)(values, context, options);
+      try {
+        return zodResolver(schema)(prepareDocumentData(visibleFields, values), context, options);
+      } catch (error) {
+        if (!(error instanceof DocumentFieldError)) throw error;
+        return { values: {}, errors: { [error.fieldName]: { type: "document", message: error.message } } };
+      }
     },
-    [fields]
+    [fields, slotsConfig, startField, endField]
   );
 
   const {
@@ -96,10 +117,12 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
     control,
     watch,
     reset,
+    setValue,
+    clearErrors,
     formState: { errors },
   } = useForm<Record<string, unknown>>({
     resolver: resolver as never,
-    defaultValues: defaultValues || {},
+    defaultValues: defaultValues || (booking?.status ? { [booking.status.field]: booking.status.initial } : {}),
   });
 
   React.useEffect(() => {
@@ -113,6 +136,13 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
     () => getVisibleFields(fields, watchedValues),
     [fields, watchedValues]
   );
+  const documentPreview = prepareDocumentData(visibleFields, watchedValues, true);
+  const selectPublicSlot = React.useCallback((slot?: TimeSlot) => {
+    if (!startField || !endField) return;
+    setValue(startField, slot?.start ?? "");
+    setValue(endField, slot?.end ?? "");
+    if (slot) clearErrors([startField, endField]);
+  }, [startField, endField, setValue, clearErrors]);
 
   const onFormSubmit = (data: Record<string, unknown>) => {
     startTransition(async () => {
@@ -127,11 +157,13 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
     >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
         {visibleFields.map((field) => {
+          if (slotsConfig && (field.fieldName === startField || field.fieldName === endField)) return null;
           const errorMsg = errors[field.fieldName]?.message as
             | string
             | undefined;
 
           const isFullWidth =
+            field.dataType === "line_items" ||
             field.component === "SignaturePad" ||
             field.dataType === "signature" ||
             field.component === "VietQRInput" ||
@@ -163,7 +195,17 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
               )}
 
               {/* Render by Component Type */}
-              {field.relation ? (
+              {field.lineItems ? (
+                <Controller control={control} name={field.fieldName} render={({ field: controlField }) => (
+                  <LineItemsInput appId={appId} field={field} value={controlField.value} preview={documentPreview[field.fieldName]}
+                    onChange={controlField.onChange} disabled={loading} />
+                )} />
+              ) : field.formula ? (
+                <output id={field.fieldName} className="rounded-md border bg-muted px-3 py-2 text-sm">
+                  {typeof documentPreview[field.fieldName] === "number"
+                    ? Number(documentPreview[field.fieldName]).toLocaleString("vi-VN", { maximumFractionDigits: 6 }) : "—"}
+                </output>
+              ) : field.relation ? (
                 <Controller
                   control={control}
                   name={field.fieldName}
@@ -180,7 +222,10 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
                         entities={entities}
                         displayField={field.relation!.displayField}
                         value={relationField.value as string | undefined}
-                        onChange={relationField.onChange}
+                        onChange={(value) => {
+                          if (slotsConfig && field.fieldName === booking?.resourceField) selectPublicSlot();
+                          relationField.onChange(value);
+                        }}
                         disabled={loading || !appId}
                       />
                     );
@@ -207,7 +252,10 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
                     return (
                     <Select
                       value={(selectField.value as string) || ""}
-                      onValueChange={selectField.onChange}
+                      onValueChange={(value) => {
+                        if (slotsConfig && field.fieldName === booking?.resourceField) selectPublicSlot();
+                        selectField.onChange(value);
+                      }}
                     >
                       <SelectTrigger id={field.fieldName}>
                         <SelectValue placeholder={`-- Chọn ${field.label} --`} />
@@ -258,6 +306,16 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
                     </>
                   )}
                 />
+              ) : field.fieldName === booking?.startField || field.fieldName === booking?.endField ? (
+                <Controller control={control} name={field.fieldName} render={({ field: input }) => {
+                  const iso = toBookingIso(input.value);
+                  return <>
+                    <Input id={field.fieldName} type="datetime-local" disabled={loading} onBlur={input.onBlur}
+                      value={iso ? wallTime(new Date(iso), timezone) : ""}
+                      onChange={(event) => input.onChange(wallTimeToIso(event.target.value, timezone) ?? "")} />
+                    <span className="text-xs text-muted-foreground">{timezone}</span>
+                  </>;
+                }} />
               ) : field.component === "DatePicker" ? (
                 <Controller
                   control={control}
@@ -421,6 +479,15 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
         })}
       </div>
 
+      {slotsConfig && booking && publicBooking && appId && (
+        <div className="space-y-2">
+          <PublicBookingSlots appId={appId} entityName={publicBooking.entityName}
+            resource={String(watchedValues[booking.resourceField] ?? "")} timezone={timezone}
+            config={slotsConfig} selectedStart={toBookingIso(watchedValues[booking.startField])}
+            onSelect={selectPublicSlot} revision={publicBooking.revision} disabled={loading} />
+          {errors[booking.startField]?.message && <p role="alert" className="text-xs text-rose-600">{errors[booking.startField]?.message as string}</p>}
+        </div>
+      )}
       <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
         {onCancel && (
           <Button
