@@ -22,6 +22,8 @@ import {
   generateMockDataAction,
   refineAppAction,
 } from "@/server/actions/aiActions";
+import { applyAppCopilotChangeAction } from "@/server/actions/appCopilotActions";
+import type { CopilotApproval } from "@/lib/schemas/appCopilotSchema";
 import { DynamicForm } from "@/components/dynamic/DynamicForm";
 import { DynamicTable, TableRecord } from "@/components/dynamic/DynamicTable";
 import { DynamicDashboard } from "@/components/dynamic/DynamicDashboard";
@@ -441,13 +443,14 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
     }
   };
 
-  const handleRefinePrompt = (prompt: string) => {
-    if (!prompt.trim() || !isAdmin) return;
+  const applyRefine = (apply: () => Promise<{ success: boolean; error?: string }>, onSuccess?: () => void) => {
+    if (!isAdmin) return;
     setRefineMessage(null);
 
     startTransition(async () => {
-      const res = await refineAppAction(appId, prompt);
+      const res = await apply().catch(() => ({ success: false, error: "Không thể kết nối để lưu thay đổi." }));
       if (res.success) {
+        onSuccess?.();
         setRefineMessage({
           type: "success",
           text: "Đã cập nhật cấu trúc ứng dụng thành công! Đang tải lại...",
@@ -462,6 +465,14 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
         });
       }
     });
+  };
+
+  const handleRefinePrompt = (prompt: string) => {
+    if (prompt.trim()) applyRefine(() => refineAppAction(appId, prompt));
+  };
+
+  const handleCopilotApproval = (approval: CopilotApproval, onSuccess: () => void) => {
+    applyRefine(() => applyAppCopilotChangeAction(appId, approval), onSuccess);
   };
 
   const handleGenerateMockData = () => {
@@ -1140,7 +1151,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
           appId={appId}
           appName={appSpec.appName}
           accentButtonClass={themeTokens.accentButton}
-          onApplyRefine={handleRefinePrompt}
+          onApplyRefine={handleCopilotApproval}
           isApplyingRefine={isPending}
           refineMessage={refineMessage}
         />

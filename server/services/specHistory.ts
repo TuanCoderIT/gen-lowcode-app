@@ -10,8 +10,10 @@ export const SPEC_HISTORY_ENTITY = "__spec_history";
  */
 export const SYSTEM_ENTITIES = ["__system_audit", SPEC_HISTORY_ENTITY];
 
-export async function saveSpecSnapshot(appId: string, spec: unknown, reason: string) {
-  await prisma.appDataRecord.create({
+export async function saveSpecSnapshot(
+  appId: string, spec: unknown, reason: string, db: Pick<Prisma.TransactionClient, "appDataRecord"> = prisma,
+) {
+  await db.appDataRecord.create({
     data: {
       appId,
       entityName: SPEC_HISTORY_ENTITY,

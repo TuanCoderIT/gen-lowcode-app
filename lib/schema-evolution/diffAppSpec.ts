@@ -45,8 +45,12 @@ function checkField(before: FieldSpec, after: FieldSpec, values: unknown[]): str
   }
   if (!after.relation && after.options?.length) {
     const allowed = new Set(after.options.map((option) => option.value));
-    const orphaned = values.flat().some((value) => !allowed.has(String(value)));
-    if (orphaned) return `Danh sách lựa chọn của trường ${name} thiếu giá trị đang được sử dụng`;
+    const orphaned = [...new Set(values.flat().map(String).filter((value) => !allowed.has(value)))];
+    if (orphaned.length) {
+      const examples = orphaned.slice(0, 5).map((value) => `“${value.slice(0, 80)}”`).join(", ");
+      const remaining = orphaned.length > 5 ? ` và ${orphaned.length - 5} giá trị khác` : "";
+      return `Danh sách lựa chọn của trường ${name} thiếu giá trị đang được sử dụng: ${examples}${remaining}`;
+    }
   }
   return null;
 }

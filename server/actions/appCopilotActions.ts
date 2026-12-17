@@ -3,11 +3,17 @@
 import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/prisma";
 import { requireAppRole } from "@/server/security/rbac";
 import { checkAiRateLimit } from "@/server/security/rateLimiter";
-import { AppSpec, AppSpecSchema } from "@/lib/schemas/appSpecSchema";
-import { sanitizeAppSpecStructure } from "@/lib/relations/relationUtils";
+import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
+import { CopilotApprovalSchema, CopilotProposalSchema, type CopilotProposal } from "@/lib/schemas/appCopilotSchema";
+import { CopilotChangeError, prepareCopilotChanges } from "@/lib/schema-evolution/appCopilotChanges";
+import { findBreakingChanges, type ExistingRecord } from "@/lib/schema-evolution/diffAppSpec";
+import { assertBusinessConfig, BusinessRuleError } from "@/server/services/businessRecords";
+import { saveSpecSnapshot, SYSTEM_ENTITIES } from "@/server/services/specHistory";
 
 function getGoogleAI() {
   const apiKey =
@@ -50,28 +56,21 @@ const AppCopilotResponseSchema = z.object({
     .array(z.string())
     .max(4)
     .describe("2-4 gợi ý câu hỏi hoặc hành động tiếp theo ngắn gọn (1-6 từ)"),
-  proposedChange: z
-    .object({
-      title: z
-        .string()
-        .describe("Tiêu đề ngắn gọn của thay đổi đề xuất (tiếng Việt)"),
-      summary: z
-        .string()
-        .describe("Mô tả rõ sẽ thêm/sửa gì trên bảng hoặc biểu mẫu"),
-      affectedFields: z
-        .array(z.string())
-        .describe("Tên các cột/trường sẽ bị tác động"),
-      refineInstruction: z
-        .string()
-        .describe(
-          "Câu lệnh chi tiết, chuẩn xác bằng tiếng Việt để truyền vào refineAppAction khi người dùng bấm Áp dụng"
-        ),
-    })
-    .optional()
-    .describe("Chỉ trả về khi mode === 'propose_refine'"),
+  proposedChange: CopilotProposalSchema.optional(),
 });
 
-export type AppCopilotResponse = z.infer<typeof AppCopilotResponseSchema>;
+export type AppCopilotResponse = Omit<z.infer<typeof AppCopilotResponseSchema>, "proposedChange"> & {
+  proposedChange?: CopilotProposal;
+};
+
+function copilotChangeMessage(error: unknown) {
+  if (error instanceof CopilotChangeError || error instanceof BusinessRuleError) return error.message;
+  if (error instanceof z.ZodError) {
+    const field = error.issues[0]?.path.join(".");
+    return `Đề xuất có cấu hình không hợp lệ${field ? ` tại “${field}”` : ""}. Vui lòng yêu cầu trợ lý tạo lại đề xuất.`;
+  }
+  return null;
+}
 
 const APP_COPILOT_DOMAIN_KEYWORDS = [
   "cột",
@@ -203,32 +202,14 @@ export async function sendAppCopilotMessageAction(
 
     const appRecord = await prisma.appDefinition.findUnique({
       where: { appId },
-      select: { spec: true },
+      select: { spec: true, updatedAt: true },
     });
 
     if (!appRecord) {
       return { success: false, error: `Không tìm thấy ứng dụng ${appId}.` };
     }
 
-    const currentSpec = sanitizeAppSpecStructure(
-      AppSpecSchema.parse(appRecord.spec) as AppSpec
-    );
-
-    const compactEntities = currentSpec.entities.map((ent) => ({
-      entityName: ent.entityName,
-      displayName: ent.displayName,
-      fields: ent.fields.map((f) => ({
-        fieldName: f.fieldName,
-        label: f.label,
-        dataType: f.dataType,
-        component: f.component,
-        required: f.required,
-        displayInTable: f.displayInTable,
-        isPublic: f.isPublic,
-        options: f.options,
-        relation: f.relation,
-      })),
-    }));
+    const currentSpec = AppSpecSchema.parse(appRecord.spec);
 
     const formattedHistory = history
       .map(
@@ -238,14 +219,15 @@ export async function sendAppCopilotMessageAction(
 
     const systemPrompt = `Bạn là Trợ lý Kỹ thuật & BA của nền tảng GenLCDP đang hỗ trợ quản trị viên kiểm tra lỗi và nâng cấp ứng dụng "${currentSpec.appName}".
 
-CẤU TRÚC HIỆN TẠI CỦA ỨNG DỤNG (AppSpec rút gọn):
+CẤU TRÚC HIỆN TẠI CỦA ỨNG DỤNG:
 ${JSON.stringify(
   {
     appName: currentSpec.appName,
     description: currentSpec.description,
     theme: currentSpec.theme,
-    entities: compactEntities,
+    entities: currentSpec.entities,
     workflow: currentSpec.workflow,
+    locale: currentSpec.locale,
     publicForm: currentSpec.publicForm,
   },
   null,
@@ -260,9 +242,15 @@ NGUYÊN TẮC BẮT BUỘC:
      -> Đọc kỹ AppSpec ở trên để tìm nguyên nhân thực sự (vd: cột bị gắn nhầm relation sang bảng khác, dùng nhầm component TextInput thay vì Select, thiếu options, displayInTable = false...).
      -> Giải thích rõ ràng bằng tiếng Việt dễ hiểu (không dùng thuật ngữ kỹ thuật như JSON, Zod, React), và gợi ý quickReplies như "Sửa lỗi này giúp tôi", "Xem các cột khác"...
    - Nếu người dùng YÊU CẦU SỬA / THÊM / CẬP NHẬT (hoặc bấm xác nhận sửa sau khi bạn vừa chẩn đoán):
-     -> Đặt mode = "propose_refine" và trả về đầy đủ proposedChange.
-     -> Lưu ý QUAN TRỌNG trong refineInstruction: hướng dẫn sửa trực tiếp trên field hiện có (giữ nguyên fieldName cũ, gỡ relation nếu gắn nhầm, đổi component/options đúng), KHÔNG tạo thêm cột dư thừa trùng lặp.
-2. Giọng văn thân thiện, ngắn gọn, đi thẳng vào vấn đề.
+     -> Đặt mode = "propose_refine" và trả về proposedChange với title, summary tiếng Việt và operations. Dùng lời đề xuất ở thì tương lai, chỉ hệ thống mới báo đã cập nhật sau khi lưu.
+2. Mỗi operation có changesJson là chuỗi chứa một JSON object, không có Markdown. Chỉ gửi các thuộc tính cần đổi, giữ nguyên mã bảng/trường hiện có. Có tối đa 20 thao tác. Dùng mode = "answer" để hỏi lại nếu chưa rõ, hoặc giải thích nếu yêu cầu vượt phạm vi các thao tác sau:
+   - update_app: sửa appName, description, theme, locale, workflow hoặc publicForm. Locale và workflow phải đầy đủ khi thay thế, riêng publicForm chỉ gửi thuộc tính cần đổi và có thể tắt chia sẻ.
+   - add_entity: changesJson là metadata đầy đủ của bảng mới với entityName PascalCase, tableName snake_case, displayName và fields.
+   - update_entity: chỉ định entityName hiện có, hỗ trợ displayName, business, printTemplate, booking, groupAccess.
+   - add_field: chỉ định entityName hiện có, changesJson chứa fieldName snake_case, label, dataType, component và cấu hình mới.
+   - update_field: chỉ định entityName và fieldName hiện có. Thay thế từng thuộc tính được gửi. Dùng null để bỏ một thuộc tính tùy chọn, ví dụ relation khi chuyển sang Select có options. Select/MultiSelect không có relation cần options với value khác nhau, không trống. Bỏ trường, đổi mã trường và đổi mã bảng chưa được hỗ trợ.
+   - rename_options: chỉ định entityName và fieldName hiện có. Khi đổi tên hiển thị của lựa chọn, changesJson ánh xạ mã value hiện có sang nhãn mới, ví dụ {"present":"Đi học","late":"Đi muộn"}. Giữ mọi mã và các lựa chọn còn lại. Chỉ thay danh sách options bằng update_field khi người dùng yêu cầu thêm/bỏ lựa chọn hoặc đổi mã rõ ràng.
+3. Trường mới mặc định riêng tư. Với các trường hiện có, chỉ cho phép tắt công khai bằng isPublic: false hoặc isInternalOnly: true.
 
 LỊCH SỬ HỘI THOẠI:
 ${formattedHistory || "(Bắt đầu cuộc trò chuyện)"}
@@ -280,8 +268,28 @@ TIN NHẮN MỚI CỦA NGƯỜI DÙNG:
       prompt: systemPrompt,
     });
 
-    return { success: true, data: object };
+    const { proposedChange, ...answer } = object;
+    if (answer.isOutOfScope || answer.mode === "answer") return { success: true, data: answer };
+    if (!proposedChange) {
+      return { success: false, error: "Trợ lý chưa tạo được đề xuất. Vui lòng mô tả thay đổi cụ thể hơn." };
+    }
+    const approval = CopilotApprovalSchema.parse({
+      baseUpdatedAt: appRecord.updatedAt.toISOString(),
+      operations: proposedChange.operations,
+    });
+    const { spec, preview } = prepareCopilotChanges(currentSpec, approval.operations);
+    assertBusinessConfig(spec);
+    return {
+      success: true,
+      data: {
+        ...answer,
+        message: "Mình đã chuẩn bị đề xuất bên dưới. Bạn có thể xem chi tiết trước khi áp dụng.",
+        proposedChange: { title: proposedChange.title, summary: proposedChange.summary, approval, preview },
+      },
+    };
   } catch (error: unknown) {
+    const changeMessage = copilotChangeMessage(error);
+    if (changeMessage) return { success: false, error: changeMessage };
     console.error("sendAppCopilotMessageAction error:", error);
     const rawMsg = error instanceof Error ? error.message : "";
     const errName = error instanceof Error ? error.name : "";
@@ -315,8 +323,78 @@ TIN NHẮN MỚI CỦA NGƯỜI DÙNG:
 
     return {
       success: false,
-      error: rawMsg || "Không thể xử lý yêu cầu hội thoại. Vui lòng thử lại.",
+      error: "Không thể xử lý yêu cầu hội thoại. Vui lòng thử lại.",
     };
+  }
+}
+
+export async function applyAppCopilotChangeAction(appId: string, approvalInput: unknown) {
+  const staleMessage = "Cấu hình ứng dụng vừa thay đổi. Hãy gửi lại yêu cầu cho trợ lý để tạo đề xuất mới.";
+  try {
+    const authCheck = await requireAppRole(appId, "ADMIN");
+    if (!authCheck.authorized) return { success: false, error: authCheck.error };
+
+    const approval = CopilotApprovalSchema.safeParse(approvalInput);
+    if (!approval.success) {
+      return { success: false, error: "Đề xuất không hợp lệ. Vui lòng yêu cầu trợ lý tạo lại đề xuất." };
+    }
+
+    const result = await prisma.$transaction(async (db) => {
+      const app = await db.appDefinition.findUnique({ where: { appId } });
+      if (!app) return { success: false, error: "Không tìm thấy ứng dụng." };
+      if (app.updatedAt.toISOString() !== approval.data.baseUpdatedAt) {
+        return { success: false, error: staleMessage };
+      }
+
+      const current = AppSpecSchema.parse(app.spec);
+      const { spec } = prepareCopilotChanges(current, approval.data.operations);
+      assertBusinessConfig(spec);
+      const records = await db.appDataRecord.findMany({
+        where: { appId, entityName: { notIn: SYSTEM_ENTITIES } },
+        select: { entityName: true, data: true },
+      });
+      const issues = findBreakingChanges(current, spec, records as ExistingRecord[]);
+      if (issues.length > 0) {
+        return { success: false, error: `Không áp dụng thay đổi vì ảnh hưởng dữ liệu đang có: ${issues.join("; ")}.` };
+      }
+
+      const summary = "Cập nhật cấu trúc ứng dụng từ đề xuất của trợ lý AI";
+      await db.appDefinition.update({
+        where: { appId, updatedAt: app.updatedAt },
+        data: {
+          appName: spec.appName,
+          description: spec.description || null,
+          spec: spec as Prisma.InputJsonValue,
+        },
+      });
+      await saveSpecSnapshot(appId, app.spec, summary, db);
+      await db.appDataRecord.create({
+        data: {
+          appId,
+          entityName: "__system_audit",
+          data: {
+            action: "REFINE_SCHEMA",
+            targetEntity: "__app_schema",
+            details: `Đã áp dụng ${approval.data.operations.length} thao tác.`,
+            summary,
+            timestamp: new Date().toISOString(),
+            actorRole: authCheck.role ?? "ADMIN",
+          },
+        },
+      });
+      return { success: true };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (result.success) revalidatePath(`/app/${appId}`);
+    return result;
+  } catch (error: unknown) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2025", "P2034"].includes(error.code)) {
+      return { success: false, error: staleMessage };
+    }
+    const changeMessage = copilotChangeMessage(error);
+    if (changeMessage) return { success: false, error: changeMessage };
+    console.error("applyAppCopilotChangeAction error:", error);
+    return { success: false, error: "Không thể lưu thay đổi. Vui lòng thử lại." };
   }
 }
 

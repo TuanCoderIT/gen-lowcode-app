@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import type { CopilotApproval } from "@/lib/schemas/appCopilotSchema";
 import {
   AppCopilotMessage,
   AppCopilotResponse,
@@ -28,7 +29,7 @@ interface AppCopilotDockProps {
   appId: string;
   appName: string;
   accentButtonClass: string;
-  onApplyRefine: (refineInstruction: string) => void;
+  onApplyRefine: (approval: CopilotApproval, onSuccess: () => void) => void;
   isApplyingRefine?: boolean;
   refineMessage?: { type: "success" | "error"; text: string } | null;
 }
@@ -99,6 +100,7 @@ export const AppCopilotDock: React.FC<AppCopilotDockProps> = ({
     setInput("");
     setError(null);
     setQuickReplies([]);
+    setProposedChange(null);
 
     const updatedMessages: AppCopilotMessage[] = [
       ...messages,
@@ -121,15 +123,7 @@ export const AppCopilotDock: React.FC<AppCopilotDockProps> = ({
         ]);
         setQuickReplies(res.data.quickReplies || []);
 
-        if (
-          !res.data.isOutOfScope &&
-          res.data.mode === "propose_refine" &&
-          res.data.proposedChange
-        ) {
-          setProposedChange(res.data.proposedChange);
-        } else if (res.data.isOutOfScope) {
-          setProposedChange(null);
-        }
+        setProposedChange(res.data.proposedChange ?? null);
       } else {
         setError(res.error || "Không thể xử lý yêu cầu.");
       }
@@ -150,9 +144,8 @@ export const AppCopilotDock: React.FC<AppCopilotDockProps> = ({
   };
 
   const handleApplyProposed = () => {
-    if (!proposedChange || isApplyingRefine) return;
-    clearAppCopilotDraft(appId);
-    onApplyRefine(proposedChange.refineInstruction);
+    if (!proposedChange || isApplyingRefine || isLoading) return;
+    onApplyRefine(proposedChange.approval, () => setProposedChange(null));
   };
 
   // Trạng thái thu gọn: nút pill cố định ở chính giữa phía dưới màn hình
@@ -303,18 +296,11 @@ export const AppCopilotDock: React.FC<AppCopilotDockProps> = ({
             <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
               {proposedChange.summary}
             </p>
-            {proposedChange.affectedFields.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {proposedChange.affectedFields.map((fld, i) => (
-                  <span
-                    key={i}
-                    className="rounded bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 border border-emerald-200 dark:bg-slate-900 dark:text-slate-300 dark:border-emerald-900"
-                  >
-                    {fld}
-                  </span>
-                ))}
-              </div>
-            )}
+            <ul className="list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-slate-300">
+              {proposedChange.preview.map((change, index) => (
+                <li key={index} className="break-words">{change}</li>
+              ))}
+            </ul>
             <Button
               type="button"
               size="sm"

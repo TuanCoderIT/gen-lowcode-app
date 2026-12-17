@@ -1,4 +1,5 @@
 import type { ChatMessage, RequirementChatResponse } from "@/server/actions/requirementChatActions";
+import { CopilotApprovalSchema } from "@/lib/schemas/appCopilotSchema";
 import type {
   AppCopilotMessage,
   AppCopilotResponse,
@@ -115,7 +116,8 @@ export function loadAppCopilotDraft(appId: string): AppCopilotDraft | null {
     return {
       messages: parsed.messages,
       quickReplies: Array.isArray(parsed.quickReplies) ? parsed.quickReplies : [],
-      proposedChange: parsed.proposedChange ?? null,
+      proposedChange: parsed.proposedChange && Array.isArray(parsed.proposedChange.preview) &&
+        CopilotApprovalSchema.safeParse(parsed.proposedChange.approval).success ? parsed.proposedChange : null,
       updatedAt: parsed.updatedAt,
     };
   } catch {
