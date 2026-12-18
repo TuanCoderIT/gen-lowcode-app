@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/server/db/prisma";
 
-// Server Action AI (tạo app, kịch bản demo, chat yêu cầu) có thể chạy tới ~60s chờ Gemini.
-export const maxDuration = 90;
+// AppSpec: tối đa 2 x 60s; demo có thêm lượt sinh dữ liệu 60s và thời gian lưu.
+export const maxDuration = 240;
 import { auth } from "@/server/security/auth";
 import { AppSpec } from "@/lib/schemas/appSpecSchema";
 import { LandingPromptForm } from "@/components/dynamic/LandingPromptForm";

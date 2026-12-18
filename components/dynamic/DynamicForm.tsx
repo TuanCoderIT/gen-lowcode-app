@@ -218,8 +218,6 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
                         appId={appId || ""}
                         targetEntity={field.relation!.targetEntity}
                         targetDisplayName={targetEntitySpec?.displayName}
-                        targetFields={targetEntitySpec?.fields}
-                        entities={entities}
                         displayField={field.relation!.displayField}
                         value={relationField.value as string | undefined}
                         onChange={(value) => {

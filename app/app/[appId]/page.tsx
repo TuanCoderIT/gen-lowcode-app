@@ -10,8 +10,8 @@ import { getAppUserRole } from "@/server/security/rbac";
 import { isMembershipTable } from "@/lib/security/groupAccess";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 
-// Server Action AI (refine, copilot, sinh dữ liệu mẫu, tư vấn) có thể chạy tới ~60s chờ Gemini.
-export const maxDuration = 90;
+// Refine AppSpec: tối đa 2 x 60s, chừa thời gian kiểm tra và lưu dữ liệu.
+export const maxDuration = 180;
 
 interface PageProps {
   params: Promise<{ appId: string }>;

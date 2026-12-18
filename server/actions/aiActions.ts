@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { generateObject } from "ai";
+import { generateAppSpecText } from "@/lib/ai/generateAppSpec";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -160,11 +161,18 @@ export async function generateAppAction(prompt: string): Promise<{
 
     const google = getGoogleAI();
 
-    const { object: rawAppSpec } = await generateObject({
+    const appSpec = await generateAppSpecText({
       model: google("gemini-3.6-flash"),
-      schema: AppSpecSchema,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(60_000),
+      timeoutMs: 60_000,
+      validateSpec: (rawAppSpec) => {
+        const semanticChecked = validateAndNormalizeSemanticSpec(sanitizeGeneratedAppSpec(rawAppSpec));
+        if (semanticChecked.warnings.length > 0) {
+          console.warn("[SemanticValidator:generate]", semanticChecked.warnings);
+        }
+        const validatedSpec = hideAllFieldsFromPublic(semanticChecked.spec);
+        assertBusinessConfig(validatedSpec);
+        return validatedSpec;
+      },
       prompt: `You are an expert Enterprise Data Architect.
 Create a structured JSON Application Specification based on user requirements:
 "${prompt}"
@@ -192,13 +200,6 @@ For a document edited as one unit (order, invoice draft, quotation), you may use
 14. Set entity "publicRole": "intake" for external-facing submission tables (e.g. Order, Booking, Registration, Lead, SupportTicket) and "internal" for back-office/master tables (e.g. Product, Inventory, Room, Menu, Course, Tuition, Staff). For back-office fields on intake entities (e.g. status, total_amount, cost, assignee, tuition_fee), set "isInternalOnly": true and provide a sensible "defaultValue" (e.g. "Chờ xử lý" or "0") when required.
 `,
     });
-
-    const semanticChecked = validateAndNormalizeSemanticSpec(sanitizeGeneratedAppSpec(rawAppSpec));
-    if (semanticChecked.warnings.length > 0) {
-      console.warn("[SemanticValidator:generate]", semanticChecked.warnings);
-    }
-    const appSpec = hideAllFieldsFromPublic(semanticChecked.spec);
-    assertBusinessConfig(appSpec);
 
     // Check unique appId
     let targetAppId = appSpec.appId;
@@ -290,11 +291,18 @@ export async function refineAppAction(
     const currentSpec = AppSpecSchema.parse(currentApp.spec) as AppSpec;
     const google = getGoogleAI();
 
-    const { object: rawUpdatedSpec } = await generateObject({
+    const updatedSpec = await generateAppSpecText({
       model: google("gemini-3.6-flash"),
-      schema: AppSpecSchema,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(150_000),
+      timeoutMs: 60_000,
+      validateSpec: (rawUpdatedSpec) => {
+        const policyApplied = applyRefinePolicy(currentSpec, sanitizeGeneratedAppSpec(rawUpdatedSpec));
+        const semanticChecked = validateAndNormalizeSemanticSpec(policyApplied);
+        if (semanticChecked.warnings.length > 0) {
+          console.warn("[SemanticValidator:refine]", semanticChecked.warnings);
+        }
+        assertBusinessConfig(semanticChecked.spec);
+        return semanticChecked.spec;
+      },
       prompt: `You are an expert Enterprise Data Architect.
 You need to update an existing Application Specification based on a user's refinement request.
 
@@ -327,13 +335,6 @@ Preserve existing formulas, line item columns and their identifiers unless the r
 `,
     });
 
-    const policyApplied = applyRefinePolicy(currentSpec, sanitizeGeneratedAppSpec(rawUpdatedSpec));
-    const semanticChecked = validateAndNormalizeSemanticSpec(policyApplied);
-    if (semanticChecked.warnings.length > 0) {
-      console.warn("[SemanticValidator:refine]", semanticChecked.warnings);
-    }
-    const updatedSpec = semanticChecked.spec;
-    assertBusinessConfig(updatedSpec);
     // Ensure appId remains identical
     updatedSpec.appId = appId;
     if (currentSpec.savedViews && !updatedSpec.savedViews) {

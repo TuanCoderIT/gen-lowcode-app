@@ -207,7 +207,7 @@ NGUYÊN TẮC HỘI THOẠI:
      -> ĐẶT isReadyToBuild = false.
      -> Đặt câu hỏi làm rõ về: Mặt hàng/Quy mô cụ thể, Trạng thái theo dõi trên Kanban, hoặc Nhu cầu mở form công khai cho khách ngoài.
 5. Quy chuẩn enrichedPrompt khi isReadyToBuild = true:
-   - Viết thành một prompt hoàn chỉnh, giàu ngữ cảnh bằng tiếng Việt mô tả đầy đủ: Tên ứng dụng, các thực thể chính, danh sách các trường dữ liệu quan trọng, quy trình chuyển trạng thái Kanban (nếu có), và ghi rõ có bật Public Form cho khách điền hay không.
+   - Chỉ tổng hợp bản thiết kế đã chốt bằng tiếng Việt: tên ứng dụng, thực thể và các trường tương ứng, quan hệ, quy tắc nghiệp vụ, trạng thái Kanban (nếu có), yêu cầu Public Form. Viết ngắn gọn, mục tiêu dưới 2000 ký tự nhưng giữ đủ các yêu cầu đã chốt. Không chép lịch sử hội thoại, lời chào, diễn giải tư vấn, hướng dẫn JSON hoặc dữ liệu mẫu.
 
 LỊCH SỬ CUỘC HỘI THOẠI TRƯỚC ĐÓ:
 ${formattedHistory || "(Bắt đầu cuộc trò chuyện)"}

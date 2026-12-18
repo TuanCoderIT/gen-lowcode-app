@@ -4,11 +4,11 @@ import { hideAllFieldsFromPublic } from "@/lib/public-form/publicForm";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { generateObject } from "ai";
+import { generateAppSpecText } from "@/lib/ai/generateAppSpec";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { Prisma } from "@prisma/client";
 import { generateMockDataAction } from "@/server/actions/aiActions";
-import { AppSpecSchema, type AppSpec } from "@/lib/schemas/appSpecSchema";
+import { type AppSpec } from "@/lib/schemas/appSpecSchema";
 import { prisma } from "@/server/db/prisma";
 import { auth } from "@/server/security/auth";
 import { checkAiRateLimit } from "@/server/security/rateLimiter";
@@ -83,11 +83,9 @@ export async function createDemoScenarioAction(
     }
 
     const google = getGoogleAI();
-    const { object } = await generateObject({
+    const appSpecResult = await generateAppSpecText({
       model: google("gemini-3.5-flash-lite"),
-      schema: AppSpecSchema,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(60_000),
+      timeoutMs: 60_000,
       prompt: `Tạo một Application Specification hoàn chỉnh cho kịch bản demo sau:
 "${prompt}"
 
@@ -102,7 +100,7 @@ Yêu cầu bắt buộc:
 `,
     });
 
-    const appSpec = hideAllFieldsFromPublic(addDefaultWorkflow(AppSpecSchema.parse(object)));
+    const appSpec = hideAllFieldsFromPublic(addDefaultWorkflow(appSpecResult));
     let targetAppId = appSpec.appId;
     const existing = await prisma.appDefinition.findUnique({
       where: { appId: targetAppId },
