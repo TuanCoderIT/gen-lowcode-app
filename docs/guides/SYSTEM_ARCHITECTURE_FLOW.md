@@ -51,11 +51,11 @@ flowchart LR
 1. **Trang chủ (`app/page.tsx` $\rightarrow$ `components/dynamic/LandingPromptForm.tsx`):**
    - Người dùng nhập mô tả ý tưởng. Nếu prompt quá ngắn (< 15 ký tự hoặc < 3 từ) hoặc người dùng bấm **"Tư vấn & Làm rõ cùng AI"**, hộp thoại **`AiRequirementChatModal.tsx`** mở ra.
 2. **Tư vấn đa lượt (`server/actions/requirementChatActions.ts`):**
-   - Hàm `sendRequirementChatMessageAction` kiểm tra bộ lọc nhanh ngoài phạm vi (~0ms) trước; nếu hợp lệ thì gọi `generateObject` (`gemini-3.5-flash-lite`) theo `RequirementChatResponseSchema`.
+   - Hàm `sendRequirementChatMessageAction` kiểm tra bộ lọc nhanh ngoài phạm vi (~0ms) trước; nếu hợp lệ thì gọi `generateObject` (`gemini-3.8-flash`) theo `RequirementChatResponseSchema`.
    - Lịch sử chat nháp được lưu tạm vào `localStorage` qua `lib/utils/copilotDraft.ts` (hết hạn 24h).
    - Khi đủ thông tin (`isReadyToBuild = true`), AI trả về `summary` + `enrichedPrompt` để người dùng bấm **"Chốt & Khởi tạo"**.
 3. **Sinh cấu trúc App (`server/actions/aiActions.ts` $\rightarrow$ `generateAppAction`):**
-   - Gọi `generateObject` (`gemini-3.6-flash`) ép đầu ra khớp 100% `AppSpecSchema`.
+   - Gọi `generateObject` (`gemini-3.8-flash`) ép đầu ra khớp 100% `AppSpecSchema`.
    - Chạy **`sanitizeGeneratedAppSpec` $\rightarrow$ `sanitizeAppSpecStructure`** (`lib/relations/relationUtils.ts`) để:
      - Loại bỏ `entityName`/`fieldName` trùng lặp.
      - Gỡ `relation` nếu AI gắn nhầm vào trường trạng thái `Select`, đảm bảo `options` hợp lệ.
@@ -81,7 +81,7 @@ flowchart LR
 ### Luồng D: Hỏi, Chẩn đoán lỗi & Nâng cấp ứng dụng (Sticky AI App Co-pilot)
 1. Trong `AppClientView.tsx`, người dùng có quyền `OWNER`/`ADMIN` thấy nút nổi **`Trợ lý AI Nâng cấp & Sửa lỗi`** (`components/dynamic/AppCopilotDock.tsx`) cố định ở chính giữa đáy màn hình.
 2. **Bước 1 — Hỏi & Chẩn đoán (`server/actions/appCopilotActions.ts` $\rightarrow$ `sendAppCopilotMessageAction`):**
-   - Đọc `AppSpec` hiện tại của app và gửi cho AI (`gemini-3.5-flash-lite`).
+   - Đọc `AppSpec` hiện tại của app và gửi cho AI (`gemini-3.8-flash`).
    - Nếu người dùng hỏi (*"Tại sao cột X hiện sai?"*), AI trả về `mode: "answer"` — giải thích nguyên nhân, **không đụng vào database**.
    - Nếu người dùng muốn sửa/thêm trường, AI trả về `mode: "propose_refine"` kèm **Thẻ Đề xuất Cập nhật** (`proposedChange`) và câu lệnh `refineInstruction`.
 3. **Bước 2 — Chốt mới sửa (`server/actions/aiActions.ts` $\rightarrow$ `refineAppAction`):**

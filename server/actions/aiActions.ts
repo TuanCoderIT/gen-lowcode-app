@@ -169,7 +169,7 @@ export async function generateAppAction(prompt: string): Promise<{
     const google = getGoogleAI();
 
     const appSpec = await generateAppSpecText({
-      model: google("gemini-3.6-flash"),
+      model: google("gemini-helium"),
       timeoutMs: 60_000,
       validateSpec: (rawAppSpec) => {
         const semanticChecked = validateAndNormalizeSemanticSpec(sanitizeGeneratedAppSpec(rawAppSpec));
@@ -300,7 +300,7 @@ export async function refineAppAction(
     const google = getGoogleAI();
 
     const updatedSpec = await generateAppSpecText({
-      model: google("gemini-3.6-flash"),
+      model: google("gemini-helium"),
       timeoutMs: 60_000,
       validateSpec: (rawUpdatedSpec) => {
         const policyApplied = applyRefinePolicy(currentSpec, sanitizeGeneratedAppSpec(rawUpdatedSpec));
@@ -646,27 +646,27 @@ async function seedEntityMockData(
 
 Entity fields and constraints:
 ${JSON.stringify(
-  entity.fields.map((f) => ({
-    fieldName: f.fieldName,
-    label: f.label,
-    dataType: f.dataType,
-    component: f.component,
-    required: f.required,
-    options: f.options,
-    lineItems: f.lineItems && { columns: f.lineItems.columns.filter((column) => !column.formula && !column.valueFrom) },
-  })),
-  null,
-  2
-)}
+      entity.fields.map((f) => ({
+        fieldName: f.fieldName,
+        label: f.label,
+        dataType: f.dataType,
+        component: f.component,
+        required: f.required,
+        options: f.options,
+        lineItems: f.lineItems && { columns: f.lineItems.columns.filter((column) => !column.formula && !column.valueFrom) },
+      })),
+      null,
+      2
+    )}
 
 Parent relation options (use these exact record IDs for relation fields):
 ${JSON.stringify(
-  Object.fromEntries(
-    Object.entries(relationOptionsMap).map(([k, v]) => [k, v.slice(0, 10)])
-  ),
-  null,
-  2
-)}
+      Object.fromEntries(
+        Object.entries(relationOptionsMap).map(([k, v]) => [k, v.slice(0, 10)])
+      ),
+      null,
+      2
+    )}
 
 Rules:
 - Return exactly ${count} records.
@@ -755,10 +755,10 @@ Rules:
     validatedRows.push(data);
   }
   const result = await createManyBookingAware(appId, entity, validatedRows.map((data) => ({
-      appId,
-      entityName,
-      data: data as Prisma.InputJsonValue,
-      ...(validatedFields ? { createdBy: actor.userId, updatedBy: actor.userId } : {}),
+    appId,
+    entityName,
+    data: data as Prisma.InputJsonValue,
+    ...(validatedFields ? { createdBy: actor.userId, updatedBy: actor.userId } : {}),
   })));
 
   seededEntities.push(entity.displayName || entity.entityName);

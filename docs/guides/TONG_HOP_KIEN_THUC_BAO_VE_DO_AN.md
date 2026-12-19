@@ -416,7 +416,7 @@ Hồ sơ cá nhân hỗ trợ xem/cập nhật thông tin, ảnh đại diện v
 | Cố vấn UX form | Đặc tả ứng dụng | Gợi ý thứ tự, nhóm, nhãn và cách nhập | ADMIN |
 | Nhận xét số liệu | Tên app và số liệu tổng hợp đã tính | Tóm tắt, xu hướng, bất thường, khuyến nghị | VIEWER |
 
-Trong mã nguồn hiện tại, tạo/refine app dùng model ID `gemini-3.6-flash`; nhiều tác vụ hội thoại, cố vấn, dữ liệu mẫu và demo dùng `gemini-3.5-flash-lite`. Đây là chuỗi cấu hình trong repository; khả năng gọi thành công phụ thuộc API key, quota và model mà nhà cung cấp cho tài khoản sử dụng.
+Trong mã nguồn hiện tại, tạo/refine app dùng model ID `gemini-3.8-flash`; nhiều tác vụ hội thoại, cố vấn, dữ liệu mẫu và demo dùng `gemini-3.8-flash`. Đây là chuỗi cấu hình trong repository; khả năng gọi thành công phụ thuộc API key, quota và model mà nhà cung cấp cho tài khoản sử dụng.
 
 ### 8.2. Pipeline AI có kiểm soát
 
