@@ -141,6 +141,68 @@ it("tính lại tiền từ các dòng và từ chối mặt hàng liên kết k
   expect(mocks.recordCreate).not.toHaveBeenCalled();
 });
 
+it("lấy giá từ sản phẩm có quyền đọc khi thêm hoặc đổi mặt hàng, giữ đơn giá cũ khi sửa số lượng", async () => {
+  const appId = "app_1";
+  const entityName = "Sale";
+  const spec = {
+    appId, appName: "Bán hàng", permissions: { rowLevelSecurity: { enabled: true, editorScope: "own" } },
+    entities: [{
+      entityName, tableName: "sales", displayName: "Đơn bán",
+      fields: [{ fieldName: "items", label: "Dòng hàng", dataType: "line_items", component: "LineItems", required: true,
+        lineItems: { columns: [
+          { fieldName: "product", label: "Sản phẩm", dataType: "string", required: true,
+            relation: { targetEntity: "Product", displayField: "name" } },
+          { fieldName: "qty", label: "Số lượng", dataType: "number", required: true },
+          { fieldName: "price", label: "Đơn giá", dataType: "currency", required: true,
+            valueFrom: { relationColumn: "product", sourceField: "sale_price" } },
+          { fieldName: "total", label: "Thành tiền", dataType: "currency",
+            formula: { operation: "multiply", operands: [{ kind: "field", field: "qty" }, { kind: "field", field: "price" }] } },
+        ] } }],
+    }, {
+      entityName: "Product", tableName: "products", displayName: "Sản phẩm",
+      fields: [
+        { fieldName: "name", label: "Tên", dataType: "string", component: "TextInput" },
+        { fieldName: "sale_price", label: "Giá bán", dataType: "currency", component: "CurrencyInput" },
+      ],
+    }],
+  };
+  const firstLine = { id: "line_1", product: "product_1", qty: 2 };
+  const savedLine = { ...firstLine, price: 25000, total: 50000 };
+  mocks.requireAppRole.mockResolvedValue(EDITOR);
+  mocks.appFindUnique.mockResolvedValue({ spec });
+  mocks.recordCount.mockResolvedValue(1);
+  mocks.recordFindMany.mockResolvedValueOnce([{ id: "product_1", data: { sale_price: "25000" } }]);
+
+  expect((await createRecord(appId, entityName, { items: [{ ...firstLine, price: 1 }] })).success).toBe(true);
+  expect(mocks.recordFindMany).toHaveBeenCalledWith({
+    where: { appId, entityName: "Product", id: { in: ["product_1"] }, createdBy: EDITOR.userId },
+    select: { id: true, data: true },
+  });
+  expect(mocks.recordCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ data: { items: [savedLine] } }) });
+
+  const stored = { createdBy: EDITOR.userId, updatedAt: new Date(), data: { items: [savedLine] } };
+  mocks.recordUpdateMany.mockResolvedValue({ count: 1 });
+  mocks.recordFindMany.mockClear();
+  mocks.recordFindFirst.mockResolvedValueOnce(stored).mockResolvedValueOnce(stored).mockResolvedValueOnce(null);
+  expect((await updateRecord("sale_1", appId, entityName, { items: [{ ...firstLine, qty: 3, price: 999 }] })).success).toBe(true);
+  expect(mocks.recordFindMany).not.toHaveBeenCalled();
+  expect(mocks.recordUpdateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({
+    data: { items: [{ ...savedLine, qty: 3, total: 75000 }] },
+  }) }));
+
+  mocks.recordFindFirst.mockResolvedValueOnce(stored).mockResolvedValueOnce(stored).mockResolvedValueOnce(null);
+  mocks.recordFindMany.mockResolvedValueOnce([{ id: "product_2", data: { sale_price: 0 } }]);
+  expect((await updateRecord("sale_1", appId, entityName, { items: [{ ...firstLine, product: "product_2" }] })).success).toBe(true);
+  expect(mocks.recordUpdateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({
+    data: { items: [{ ...firstLine, product: "product_2", price: 0, total: 0 }] },
+  }) }));
+
+  mocks.recordFindMany.mockResolvedValueOnce([]);
+  mocks.recordCreate.mockClear();
+  expect((await createRecord(appId, entityName, { items: [firstLine] })).error).toContain("Không lấy được");
+  expect(mocks.recordCreate).not.toHaveBeenCalled();
+});
+
 it("giữ trạng thái được quản lý khi sửa bản ghi qua CRUD thông thường", async () => {
   const spec = {
     appId: "app_1", appName: "Đề nghị",
@@ -249,6 +311,18 @@ describe("CRUD bản ghi", () => {
     expect(mocks.recordDeleteMany).toHaveBeenCalledWith({
       where: { id: "rec_1", appId: "app_1", entityName: "HoSo" },
     });
+  });
+
+  it("từ chối xóa bản ghi khi cấu hình app tắt quyền xóa của biên tập viên", async () => {
+    mocks.requireAppRole.mockResolvedValue(EDITOR);
+    mocks.appFindUnique.mockResolvedValue({ spec: { ...buildSpec(false), permissions: { editorCanDelete: false } } });
+
+    expect(await deleteRecord("rec_1", "app_1", "HoSo")).toEqual({
+      success: false,
+      error: "Biên tập viên không có quyền xóa bản ghi trong ứng dụng này.",
+    });
+    expect(mocks.recordDeleteMany).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
   it("ghi nhật ký kèm người tạo khi tạo bản ghi thành công", async () => {

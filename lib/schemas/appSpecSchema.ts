@@ -38,6 +38,10 @@ const LineItemColumnSchema = z.object({
   max: z.number().optional(),
   relation: z.object({ targetEntity: z.string().min(1), displayField: DocumentKeySchema }).optional(),
   formula: FormulaSchema.optional(),
+  valueFrom: z.object({
+    relationColumn: DocumentKeySchema,
+    sourceField: DocumentKeySchema,
+  }).optional().describe("Internal numeric column only. Copy a number from the record selected in another relation column on this row, and store it on the document."),
 });
 
 export const FieldSchema = z.object({

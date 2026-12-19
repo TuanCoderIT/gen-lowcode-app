@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/server/db/prisma";
+import { requireHomeAccess } from "@/server/security/homeAccess";
 
 // AppSpec: tối đa 2 x 60s; demo có thêm lượt sinh dữ liệu 60s và thời gian lưu.
 export const maxDuration = 240;
-import { auth } from "@/server/security/auth";
 import { AppSpec } from "@/lib/schemas/appSpecSchema";
 import { LandingPromptForm } from "@/components/dynamic/LandingPromptForm";
 import { TemplateGallery } from "@/components/shared/TemplateGallery";
@@ -23,7 +23,7 @@ import { format } from "date-fns";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const session = await auth();
+  const { user, userId: currentUserId, isSuperAdmin } = await requireHomeAccess();
 
   let existingApps: Array<{
     id: string;
@@ -36,26 +36,19 @@ export default async function HomePage() {
     updatedAt: Date;
   }> = [];
   let dbError: string | null = null;
-  const currentUserId = session?.user?.id ?? null;
-  const isSuperAdmin =
-    (session?.user as { platformRole?: string } | undefined)?.platformRole ===
-    "SUPER_ADMIN";
-
   try {
-    if (currentUserId) {
-      existingApps = await prisma.appDefinition.findMany({
-        where: isSuperAdmin
-          ? undefined
-          : {
-              OR: [
-                { ownerId: currentUserId },
-                { members: { some: { userId: currentUserId } } },
-              ],
-            },
-        orderBy: { createdAt: "desc" },
-        take: 12,
-      });
-    }
+    existingApps = await prisma.appDefinition.findMany({
+      where: isSuperAdmin
+        ? undefined
+        : {
+            OR: [
+              { ownerId: currentUserId },
+              { members: { some: { userId: currentUserId } } },
+            ],
+          },
+      orderBy: { createdAt: "desc" },
+      take: 12,
+    });
   } catch (error: unknown) {
     dbError =
       error instanceof Error ? error.message : "Không thể kết nối cơ sở dữ liệu";
@@ -89,7 +82,7 @@ export default async function HomePage() {
               </span>
             </div>
 
-            <UserProfileMenu user={session?.user} />
+            <UserProfileMenu user={user} />
           </div>
         </div>
       </header>
@@ -234,16 +227,12 @@ export default async function HomePage() {
                 <h3 className="mt-4 text-sm font-semibold">
                   {dbError
                     ? "Chưa thể tải danh sách ứng dụng"
-                    : !session?.user?.id
-                      ? "Đăng nhập để xem ứng dụng của bạn"
-                      : "Bạn chưa có ứng dụng nào"}
+                    : "Bạn chưa có ứng dụng nào"}
                 </h3>
                 <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-slate-500 dark:text-slate-400">
                   {dbError
                     ? "Kết nối PostgreSQL để xem các ứng dụng đã lưu."
-                    : !session?.user?.id
-                      ? "Vui lòng đăng nhập để xem các ứng dụng bạn đã tạo hoặc được mời tham gia."
-                      : "Nhập mô tả ở phía trên hoặc chọn một mẫu có sẵn để tạo ứng dụng đầu tiên."}
+                    : "Nhập mô tả ở phía trên hoặc chọn một mẫu có sẵn để tạo ứng dụng đầu tiên."}
                 </p>
               </div>
             )}

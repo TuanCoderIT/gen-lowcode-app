@@ -4,7 +4,7 @@ import React, { useState, useTransition, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { EntitySpec } from "@/lib/schemas/appSpecSchema";
 import { buildRuntimeZodSchema } from "@/lib/validation/buildRuntimeZod";
-import { prepareDocumentData } from "@/lib/validation/documentFields";
+import { hasLineItemLookups, prepareDocumentData } from "@/lib/validation/documentFields";
 import { bulkImportRecordsAction } from "@/server/actions/runtimeActions";
 import {
   Dialog,
@@ -27,7 +27,6 @@ import {
 interface ImportDataWizardProps {
   appId: string;
   entity: EntitySpec;
-  currentRole?: string;
   onSuccess?: (count: number) => void;
   trigger?: React.ReactNode;
 }
@@ -43,7 +42,6 @@ interface InvalidRowItem {
 export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
   appId,
   entity,
-  currentRole,
   onSuccess,
   trigger,
 }) => {
@@ -160,7 +158,10 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
       return { validRows: [], invalidRows: [] };
     }
 
-    const schema = buildRuntimeZodSchema(entity.fields);
+    const hasCatalogValues = entity.fields.some(hasLineItemLookups);
+    const schema = buildRuntimeZodSchema(hasCatalogValues
+      ? entity.fields.filter((field) => !field.formula)
+      : entity.fields);
     const validRows: Record<string, unknown>[] = [];
     const invalidRows: InvalidRowItem[] = [];
 
@@ -193,7 +194,8 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
             }
           }
         }
-        prepared = prepareDocumentData(entity.fields, mappedRecord);
+        // Catalog prices and dependent totals are resolved by the server before import.
+        prepared = hasCatalogValues ? mappedRecord : prepareDocumentData(entity.fields, mappedRecord);
       } catch (error) {
         invalidRows.push({ rowIndex: index + 2, data: mappedRecord, errors: [error instanceof Error ? error.message : "Chứng từ không hợp lệ."] });
         return;
@@ -225,8 +227,7 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
       const res = await bulkImportRecordsAction(
         appId,
         entity.entityName,
-        validRows,
-        currentRole
+        validRows
       );
 
       if (res.success && res.count) {
@@ -260,10 +261,10 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
           variant="outline"
           size="sm"
           onClick={() => handleOpenChange(true)}
-          className="h-8 border-slate-200/80 text-xs shadow-none dark:border-slate-700"
+          className="h-9 gap-1.5 border-slate-200/80 px-2 shadow-none sm:px-3 sm:text-sm dark:border-slate-700"
         >
-          <FileSpreadsheet className="h-3.5 w-3.5 mr-1 text-emerald-600" />
-          Nhập Excel/CSV
+          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+          <span>Nhập<span className="sr-only sm:not-sr-only"> Excel/CSV</span></span>
         </Button>
       )}
 
@@ -395,11 +396,11 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
                         <tr key={field.fieldName}>
                           <td className="py-2 px-3 font-medium text-slate-800 dark:text-slate-200">
                             {field.label}
-                            <span className="block text-[11px] font-mono text-slate-400">
+                            <span className="block text-xs font-mono text-slate-400">
                               {field.fieldName}
                             </span>
                           </td>
-                          <td className="py-2 px-3 text-slate-500 font-mono text-[11px]">
+                          <td className="py-2 px-3 text-slate-500 font-mono text-xs">
                             {field.component}
                           </td>
                           <td className="py-2 px-3">
@@ -442,7 +443,7 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
                 {/* Metric summary */}
                 <div className="grid grid-cols-3 gap-3">
                   <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900 text-center">
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-xs text-slate-500">
                       Tổng số dòng
                     </span>
                     <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -450,7 +451,7 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
                     </p>
                   </div>
                   <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20 text-center">
-                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    <span className="text-xs text-emerald-700 dark:text-emerald-400">
                       Hợp lệ (Sẵn sàng nạp)
                     </span>
                     <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
@@ -458,7 +459,7 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
                     </p>
                   </div>
                   <div className="p-3 rounded-lg border border-rose-200 bg-rose-50/50 dark:border-rose-900 dark:bg-rose-950/20 text-center">
-                    <span className="text-[11px] text-rose-700 dark:text-rose-400">
+                    <span className="text-xs text-rose-700 dark:text-rose-400">
                       Không hợp lệ (Lỗi)
                     </span>
                     <p className="text-lg font-bold text-rose-700 dark:text-rose-400">
@@ -566,7 +567,7 @@ export const ImportDataWizard: React.FC<ImportDataWizardProps> = ({
                                 <div key={eIdx}>• {err}</div>
                               ))}
                             </td>
-                            <td className="p-2 text-slate-500 font-mono text-[11px] truncate max-w-[200px]">
+                            <td className="p-2 text-slate-500 font-mono text-xs truncate max-w-[200px]">
                               {JSON.stringify(inv.data)}
                             </td>
                           </tr>

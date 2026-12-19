@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { AppSpecSchema, EntitySchema, FieldSchema, type AppSpec, type FieldSpec } from "@/lib/schemas/appSpecSchema";
+import { AppSpecSchema, EntitySchema, FieldSchema, FieldTypeSchema, type AppSpec, type FieldSpec } from "@/lib/schemas/appSpecSchema";
 import type { CopilotApproval } from "@/lib/schemas/appCopilotSchema";
-import { validateAndNormalizeSemanticSpec } from "@/lib/schema-evolution/validateSemanticSpec";
+import { DEFAULT_FIELD_COMPONENTS, validateAndNormalizeSemanticSpec } from "@/lib/schema-evolution/validateSemanticSpec";
 
 const AppMetadata = AppSpecSchema.pick({
   appName: true, description: true, theme: true, locale: true, workflow: true, publicForm: true,
@@ -45,6 +45,18 @@ function checkOptions(field: FieldSpec) {
   if (!values.length || values.includes("") || new Set(values).size !== values.length) {
     throw new CopilotChangeError(`Trường “${field.label}” cần có danh sách lựa chọn với các mã khác nhau và không để trống.`);
   }
+}
+
+function withDefaultNewFieldComponent(value: unknown): unknown {
+  const metadata = ChangesSchema.safeParse(value);
+  if (!metadata.success) return value;
+  const field = metadata.data;
+  const dataType = FieldTypeSchema.safeParse(field.dataType);
+  if (!dataType.success || FieldSchema.shape.component.safeParse(field.component).success) return value;
+
+  const hasChoices = field.relation != null || (Array.isArray(field.options) && field.options.length > 0);
+  const component = dataType.data === "string" && hasChoices ? "Select" : DEFAULT_FIELD_COMPONENTS[dataType.data];
+  return { ...field, component };
 }
 
 function renameOptions(field: FieldSpec, changes: z.infer<typeof ChangesSchema>): FieldSpec {
@@ -95,7 +107,8 @@ export function prepareCopilotChanges(current: AppSpec, operations: CopilotAppro
 
     const entity = candidate.entities.find((item) => item.entityName === entityName);
     if (operation.operation === "add_entity") {
-      const added = EntitySchema.strict().parse(changes);
+      const fields = Array.isArray(changes.fields) ? changes.fields.map(withDefaultNewFieldComponent) : changes.fields;
+      const added = EntitySchema.strict().parse({ ...changes, fields });
       if (!/^[A-Z][a-zA-Z0-9]*$/.test(added.entityName) || !/^[a-z][a-z0-9_]*$/.test(added.tableName) ||
         candidate.entities.some((item) => item.entityName.toLowerCase() === added.entityName.toLowerCase() || item.tableName === added.tableName)) {
         throw new CopilotChangeError("Tên hoặc mã bảng mới bị trùng hoặc sai định dạng.");
@@ -126,7 +139,7 @@ export function prepareCopilotChanges(current: AppSpec, operations: CopilotAppro
 
     const index = entity.fields.findIndex((field) => field.fieldName === fieldName);
     if (operation.operation === "add_field") {
-      const added = { ...FieldSchema.strict().parse(changes), isPublic: false };
+      const added = { ...FieldSchema.strict().parse(withDefaultNewFieldComponent(changes)), isPublic: false };
       if (entity.fields.some((field) => field.fieldName === added.fieldName)) {
         throw new CopilotChangeError(`Trường “${added.fieldName}” đã tồn tại trong bảng “${entity.displayName}”.`);
       }
@@ -141,8 +154,16 @@ export function prepareCopilotChanges(current: AppSpec, operations: CopilotAppro
 
     const field = entity.fields[index];
     if (!field) throw new CopilotChangeError(`Không tìm thấy trường “${fieldName ?? ""}” trong bảng “${entity.displayName}”.`);
-    if (operation.operation === "update_field" && Object.hasOwn(changes, "isPublic") && changes.isPublic !== false) {
-      throw new CopilotChangeError("Hãy mở quyền thu thập trường trong phần cài đặt biểu mẫu công khai.");
+    if (operation.operation === "update_field") {
+      if (Object.hasOwn(changes, "fieldName")) {
+        if (changes.fieldName !== field.fieldName) {
+          throw new CopilotChangeError(`Không thể đổi mã của trường “${field.label}”. Hãy giữ mã “${field.fieldName}”.`);
+        }
+        delete changes.fieldName;
+      }
+      if (Object.hasOwn(changes, "isPublic") && changes.isPublic !== false) {
+        throw new CopilotChangeError("Hãy mở quyền thu thập trường trong phần cài đặt biểu mẫu công khai.");
+      }
     }
     const next = operation.operation === "rename_options"
       ? renameOptions(field, changes)

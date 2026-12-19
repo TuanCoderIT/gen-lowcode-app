@@ -144,7 +144,7 @@ async function executeBusinessRecord(
       const sourceData = prepareDocumentData(entity.fields, withBusinessDefaults(source.data as Record<string, unknown>, entity.business));
       if (!businessConditionsMatch(action, sourceData)) throw new BusinessRuleError("Bản ghi chưa đáp ứng điều kiện của hành động.");
       const updates = businessAssignmentValues(action.updates, sourceData, recordId, userId);
-      const data = await prepareBusinessRecord(tx, appId, entity, { ...sourceData, ...updates }, actor, { existing: sourceData, action: true });
+      const data = await prepareBusinessRecord(tx, appId, entity, { ...sourceData, ...updates }, actor, { existing: sourceData, action: true, spec });
       await assertGroupRecordWrite(tx, spec, appId, entityName, actor, data);
       await assertBookingAvailable(tx, appId, entity, data, recordId);
       const stockChanges = action.stockAdjustment ? await postStock(tx, appId, spec, entity, action.stockAdjustment, sourceData, actor) : undefined;
@@ -163,7 +163,7 @@ async function executeBusinessRecord(
         await assertGroupRecordWrite(tx, spec, appId, target.entityName, actor);
         const values = businessAssignmentValues(related.values, sourceData, recordId, userId);
         if (related.kind === "create") {
-          const data = await prepareBusinessRecord(tx, appId, target, values, actor);
+          const data = await prepareBusinessRecord(tx, appId, target, values, actor, { spec });
           await assertGroupRecordWrite(tx, spec, appId, target.entityName, actor, data);
           await assertBookingAvailable(tx, appId, target, data);
           const row = await tx.appDataRecord.create({ data: { appId, entityName: target.entityName, data, createdBy: userId, updatedBy: userId } });
@@ -178,7 +178,7 @@ async function executeBusinessRecord(
             throw new BusinessRuleError("Chứng từ liên quan đã chốt tồn kho.");
           }
           const existing = row.data as Record<string, unknown>;
-          const data = await prepareBusinessRecord(tx, appId, target, { ...existing, ...values }, actor, { existing });
+          const data = await prepareBusinessRecord(tx, appId, target, { ...existing, ...values }, actor, { existing, spec });
           await assertGroupRecordWrite(tx, spec, appId, target.entityName, actor, data);
           await assertBookingAvailable(tx, appId, target, data, relatedId);
           const result = await tx.appDataRecord.updateMany({ where: { ...scope, updatedAt: row.updatedAt }, data: { data, updatedBy: userId } });

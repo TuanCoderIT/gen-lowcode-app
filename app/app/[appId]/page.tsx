@@ -48,11 +48,11 @@ export default async function DynamicAppPage({ params }: PageProps) {
           </p>
           <div className="pt-2">
             <Link
-              href="/"
+              href="/app"
               className="inline-flex items-center text-xs font-semibold text-blue-600 hover:underline"
             >
               <ArrowLeft className="h-4 w-4 mr-1" />
-              Quay lại Trang chủ
+              Ứng dụng của bạn
             </Link>
           </div>
         </div>
@@ -79,9 +79,9 @@ export default async function DynamicAppPage({ params }: PageProps) {
           <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
             Bạn chưa là thành viên của ứng dụng này. Hãy liên hệ chủ ứng dụng để được mời.
           </p>
-          <Link href="/" className="inline-flex items-center text-xs font-semibold text-blue-600 hover:underline">
+          <Link href="/app" className="inline-flex items-center text-xs font-semibold text-blue-600 hover:underline">
             <ArrowLeft className="mr-1 h-4 w-4" />
-            Quay lại Trang chủ
+            Ứng dụng của bạn
           </Link>
         </div>
       </div>
@@ -99,6 +99,7 @@ export default async function DynamicAppPage({ params }: PageProps) {
       initialRecords={initialRecords}
       currentUser={session?.user}
       appRole={userAppRole}
+      isAppOwner={appRecord.ownerId === session?.user?.id}
     />
   );
 }

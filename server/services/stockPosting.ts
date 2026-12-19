@@ -63,7 +63,7 @@ export async function postStock(
     return { row, existing, before: before / scale, after: after / scale, quantity: units / scale };
   });
   for (const { row, existing, after } of changes) {
-    const data = await prepareBusinessRecord(tx, appId, target, { ...existing, [stock.fieldName]: after }, actor, { existing });
+    const data = await prepareBusinessRecord(tx, appId, target, { ...existing, [stock.fieldName]: after }, actor, { existing, spec });
     if (data[stock.fieldName] !== after) throw new BusinessRuleError("Không thể ghi mức tồn kho mới.");
     const result = await tx.appDataRecord.updateMany({
       where: { ...scope, id: row.id, updatedAt: row.updatedAt },

@@ -37,6 +37,7 @@ import { WorkflowConfigModal } from "@/components/dynamic/WorkflowConfigModal";
 import { BusinessRulesDialog } from "@/components/dynamic/BusinessRulesDialog";
 import { GroupAccessDialog } from "@/components/dynamic/GroupAccessDialog";
 import { isMembershipTable } from "@/lib/security/groupAccess";
+import { getAppRoleLabel, type AppRoleKey } from "@/lib/security/roleLabels";
 import { PrintTemplateDialog } from "@/components/dynamic/PrintTemplateDialog";
 import { BookingConfigDialog } from "@/components/dynamic/BookingConfigDialog";
 import { DynamicBookingCalendar } from "@/components/dynamic/DynamicBookingCalendar";
@@ -46,7 +47,6 @@ import { runBusinessAction, runBusinessActionBatch } from "@/server/actions/busi
 import { getAppMembersAction, type AppMemberItem } from "@/server/actions/memberActions";
 import { hasDocumentFields } from "@/lib/validation/documentFields";
 import { FormUxAdvisorModal } from "@/components/dynamic/FormUxAdvisorModal";
-import { WorkspaceRoleBar, UserRole } from "@/components/dynamic/WorkspaceRoleBar";
 import { AuditLogDrawer } from "@/components/dynamic/AuditLogDrawer";
 import { ImportDataWizard } from "@/components/dynamic/ImportDataWizard";
 import { NotificationBell } from "@/components/dynamic/NotificationBell";
@@ -67,7 +67,6 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
-  Shield,
   ChevronDown,
   History,
   Users,
@@ -90,7 +89,8 @@ interface AppClientViewProps {
     image?: string | null;
     platformRole?: string | null;
   } | null;
-  appRole?: "OWNER" | "ADMIN" | "EDITOR" | "VIEWER" | null;
+  appRole: AppRoleKey;
+  isAppOwner: boolean;
 }
 
 export const APP_THEME_TOKENS: Record<
@@ -146,6 +146,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
   initialRecords,
   currentUser,
   appRole,
+  isAppOwner,
 }) => {
   const theme = appSpec.theme || "blue";
   const themeTokens = APP_THEME_TOKENS[theme] || APP_THEME_TOKENS.blue;
@@ -159,39 +160,6 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
   useEffect(() => {
     setEndUserPortal(appSpec.endUserPortal);
   }, [appSpec.endUserPortal]);
-
-  const resolvedInitialRole: UserRole =
-    appRole === "OWNER" || appRole === "ADMIN"
-      ? "admin"
-      : appRole === "EDITOR"
-      ? "editor"
-      : appRole === "VIEWER"
-      ? "viewer"
-      : "admin";
-
-  // Role and Workspace state with localStorage persistence
-  const [currentRole, setCurrentRole] = useState<UserRole>(resolvedInitialRole);
-  const [currentWorkspace, setCurrentWorkspace] = useState(
-    appSpec.workspaceId || "default"
-  );
-
-  useEffect(() => {
-    try {
-      const savedRole = localStorage.getItem("genlcdp_user_role") as UserRole | null;
-      if (
-        savedRole &&
-        (savedRole === "admin" || savedRole === "editor" || savedRole === "viewer")
-      ) {
-        setCurrentRole(savedRole);
-      }
-      const savedWs = localStorage.getItem("genlcdp_workspace");
-      if (savedWs) {
-        setCurrentWorkspace(savedWs);
-      }
-    } catch (err) {
-      console.warn("Could not read localStorage for role/workspace", err);
-    }
-  }, []);
 
   // Filter out system audit entity from user interface tabs
   const visibleEntities = useMemo(
@@ -239,9 +207,9 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
     visibleEntities[selectedEntityIndex] || visibleEntities[0];
 
   // Role-based permissions
-  const isAdmin = currentRole === "admin";
-  const isEditor = currentRole === "editor";
-  const isViewer = currentRole === "viewer";
+  const isAdmin = appRole === "OWNER" || appRole === "ADMIN";
+  const isEditor = appRole === "EDITOR";
+  const isViewer = appRole === "VIEWER";
   const canDelete =
     isAdmin || (isEditor && appSpec.permissions?.editorCanDelete !== false);
   const assignmentField = currentEntity?.business?.access?.assignmentField;
@@ -253,7 +221,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
       ? { ...field, component: "Select" as const, options: assignmentMembers.map((item) => ({
         label: item.user.name || item.user.email, value: item.userId,
       })) } : field);
-  const recordActions = !isViewer && appRole ? currentEntity?.business?.actions.filter((action) => canRunBusinessAction(appRole, action)) ?? [] : [];
+  const recordActions = !isViewer ? currentEntity?.business?.actions.filter((action) => canRunBusinessAction(appRole, action)) ?? [] : [];
 
   useEffect(() => {
     if (!assignmentField || !isAdmin) return;
@@ -350,8 +318,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
     const res = await createRecord(
       appId,
       currentEntity.entityName,
-      data,
-      currentRole
+      data
     );
     if (res.success && res.id) {
       if (currentEntity.booking || currentEntity.business || hasDocumentFields(currentEntity.fields)) await refreshRecords(currentEntity.entityName);
@@ -368,8 +335,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
       editingRecord.id,
       appId,
       currentEntity.entityName,
-      data,
-      currentRole
+      data
     );
     if (res.success) {
       if (currentEntity.booking || currentEntity.business || hasDocumentFields(currentEntity.fields)) await refreshRecords(currentEntity.entityName);
@@ -387,8 +353,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
     const res = await deleteRecord(
       id,
       appId,
-      currentEntity.entityName,
-      currentRole
+      currentEntity.entityName
     );
     if (res.success) {
       setRecords((prev) => prev.filter((r) => r.id !== id));
@@ -425,8 +390,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
       recordId,
       appId,
       currentEntity.entityName,
-      data,
-      currentRole
+      data
     );
 
     if (result.success && currentEntity.business) await refreshRecords(currentEntity.entityName);
@@ -528,15 +492,6 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
 
   return (
     <div className="min-h-screen bg-slate-50/70 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      {/* Workspace & Role Bar for Live Testing */}
-      <WorkspaceRoleBar
-        currentWorkspace={currentWorkspace}
-        onWorkspaceChange={setCurrentWorkspace}
-        currentRole={currentRole}
-        onRoleChange={setCurrentRole}
-        roleAliases={roleAliases}
-      />
-
       {/* Hidden / Controlled instances for Drawer & Modals */}
       <AuditLogDrawer
         appId={appId}
@@ -585,17 +540,22 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
 
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:min-h-16 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:px-8">
           {/* Cụm Bên Trái: Nhận diện App (Chống bóp méo, chống ngắt dòng) */}
-          <div className="flex items-center space-x-3 shrink-0 min-w-0">
-            <Link
-              href="/"
-              className={`inline-flex items-center text-sm font-semibold text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 whitespace-nowrap shrink-0 ${themeTokens.accentText}`}
-            >
-              <ArrowLeft className="h-4 w-4 mr-1.5 shrink-0" />
-              <span>Trang chủ</span>
-            </Link>
-            <span className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
+          <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 sm:gap-3">
+            {isAppOwner && (
+              <>
+                <Link
+                  href="/"
+                  aria-label="Về GenLCDP"
+                  className={`inline-flex items-center gap-1.5 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${themeTokens.accentText}`}
+                >
+                  <ArrowLeft className="h-4 w-4 shrink-0" />
+                  <span className="hidden lg:inline">Về GenLCDP</span>
+                </Link>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">|</span>
+              </>
+            )}
             <div className="flex items-center space-x-2.5 min-w-0">
               <span
                 className={`p-1.5 rounded-lg shrink-0 ${themeTokens.accentSoft} ${themeTokens.accentText}`}
@@ -603,10 +563,10 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                 <Layers className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <h1 className="text-sm sm:text-base font-bold leading-tight text-slate-900 dark:text-slate-100 whitespace-nowrap truncate max-w-[150px] sm:max-w-xs md:max-w-sm">
+                <h1 className="truncate text-base font-bold leading-tight text-slate-900 dark:text-slate-100">
                   {appSpec.appName}
                 </h1>
-                <span className="font-mono text-[11px] text-slate-400 block truncate">
+                <span className="block truncate font-mono text-xs text-slate-500 dark:text-slate-400">
                   {appSpec.appId} (v{appSpec.version})
                 </span>
               </div>
@@ -614,14 +574,14 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
           </div>
 
           {/* Cụm Bên Phải: Menu Tiện ích & Nút Thao tác Chính */}
-          <div className="flex items-center justify-end gap-2 shrink-0">
+          <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-1.5 sm:gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
             {/* 1. Dropdown Menu: Tiện ích & AI */}
             <div className="relative">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setIsToolsDropdownOpen(!isToolsDropdownOpen)}
-                className="h-8 gap-1.5 text-xs font-semibold border-purple-200/80 bg-purple-50/60 text-purple-700 hover:bg-purple-100 hover:text-purple-800 dark:border-purple-800/60 dark:bg-purple-950/40 dark:text-purple-300 dark:hover:bg-purple-900/50 shadow-2xs whitespace-nowrap"
+                className="h-9 gap-1.5 border-purple-200/80 bg-purple-50/60 px-2 font-semibold text-purple-700 shadow-2xs hover:bg-purple-100 hover:text-purple-800 sm:px-3 sm:text-sm dark:border-purple-800/60 dark:bg-purple-950/40 dark:text-purple-300 dark:hover:bg-purple-900/50"
               >
                 <Sparkles className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
                 <span className="hidden sm:inline">Tiện ích & AI</span>
@@ -639,7 +599,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                     className="fixed inset-0 z-40"
                     onClick={() => setIsToolsDropdownOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900 z-50 animate-in fade-in-0 zoom-in-95 divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                  <div className="absolute left-0 z-50 mt-2 w-64 max-w-[calc(100vw-2rem)] divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white p-1.5 text-sm shadow-xl animate-in fade-in-0 zoom-in-95 lg:right-0 lg:left-auto dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
                     {/* Nhóm 1: AI & Cố vấn Schema (Dành cho Admin) */}
                     {isAdmin && (
                       <div className="py-1">
@@ -654,7 +614,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                           <Lightbulb className="h-4 w-4 text-amber-500 shrink-0" />
                           <div>
                             <p className="font-semibold">Cố vấn Schema</p>
-                            <p className="text-[10px] text-slate-400">AI tối ưu cấu trúc dữ liệu</p>
+                            <p className="text-xs text-slate-400">AI tối ưu cấu trúc dữ liệu</p>
                           </div>
                         </button>
 
@@ -669,7 +629,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                           <Sparkles className="h-4 w-4 text-purple-600 shrink-0" />
                           <div>
                             <p className="font-semibold">Tối ưu UX Form</p>
-                            <p className="text-[10px] text-slate-400">AI tối ưu thứ tự & layout nhập liệu</p>
+                            <p className="text-xs text-slate-400">AI tối ưu thứ tự & layout nhập liệu</p>
                           </div>
                         </button>
                       </div>
@@ -695,7 +655,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                             )}
                             <div>
                               <p className="font-semibold">Sinh 5 dữ liệu mẫu</p>
-                              <p className="text-[10px] text-slate-400">Tự sinh bảng cha nếu thiếu</p>
+                              <p className="text-xs text-slate-400">Tự sinh bảng cha nếu thiếu</p>
                             </div>
                           </button>
                           {appSpec.entities.length > 1 && (
@@ -715,7 +675,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                               )}
                               <div>
                                 <p className="font-semibold">Sinh dữ liệu toàn bộ bảng</p>
-                                <p className="text-[10px] text-slate-400">Đồng bộ khóa ngoại các bảng</p>
+                                <p className="text-xs text-slate-400">Đồng bộ khóa ngoại các bảng</p>
                               </div>
                             </button>
                           )}
@@ -735,7 +695,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                           <p className="font-semibold">
                             {showJsonSpec ? "Ẩn Schema JSON" : "Xem Schema JSON"}
                           </p>
-                          <p className="text-[10px] text-slate-400">Kiểm tra cấu hình metadata</p>
+                          <p className="text-xs text-slate-400">Kiểm tra cấu hình metadata</p>
                         </div>
                       </button>
                     </div>
@@ -753,7 +713,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                         <Users className="h-4 w-4 text-blue-600 shrink-0" />
                         <div>
                           <p className="font-semibold">Thành viên & Phân quyền</p>
-                          <p className="text-[10px] text-slate-400">Mời và quản lý vai trò app</p>
+                          <p className="text-xs text-slate-400">Mời và quản lý vai trò app</p>
                         </div>
                       </button>
 
@@ -768,7 +728,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                         <History className="h-4 w-4 text-slate-500 shrink-0" />
                         <div>
                           <p className="font-semibold">Nhật ký hoạt động</p>
-                          <p className="text-[10px] text-slate-400">Lịch sử audit trail</p>
+                          <p className="text-xs text-slate-400">Lịch sử audit trail</p>
                         </div>
                       </button>
 
@@ -784,7 +744,7 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
                           <Trash2 className="h-4 w-4 shrink-0" />
                           <div>
                             <p className="font-semibold">Xóa ứng dụng</p>
-                            <p className="text-[10px] text-rose-400">Xóa vĩnh viễn app & dữ liệu</p>
+                            <p className="text-xs text-rose-400">Xóa vĩnh viễn app & dữ liệu</p>
                           </div>
                         </button>
                       )}
@@ -799,7 +759,6 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
               <ImportDataWizard
                 appId={appId}
                 entity={currentEntity}
-                currentRole={currentRole}
                 onSuccess={() => {
                   if (currentEntity) refreshRecords(currentEntity.entityName);
                 }}
@@ -811,20 +770,19 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
               <Button
                 onClick={() => setIsCreateOpen(true)}
                 size="sm"
-                className={`h-8 text-xs font-semibold shadow-xs whitespace-nowrap ${themeTokens.accentButton} text-white`}
+                className={`h-9 gap-1.5 px-2 font-semibold shadow-xs sm:px-3 sm:text-sm ${themeTokens.accentButton} text-white`}
               >
-                <Plus className="h-3.5 w-3.5 mr-1 shrink-0" />
+                <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">Thêm mới bản ghi</span>
                 <span className="sm:hidden">Thêm mới</span>
               </Button>
             )}
 
-            {/* 4. Notification Bell */}
+          </div>
+          <div className="col-start-2 row-start-1 flex items-center justify-end gap-2 lg:col-start-3">
+            <div aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-slate-200 lg:block dark:bg-slate-700" />
             <NotificationBell appId={appId} />
-
-            {/* 5. Divider & User Profile */}
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block shrink-0" />
-            <UserProfileMenu user={currentUser} />
+            <UserProfileMenu user={currentUser} appRoleLabel={getAppRoleLabel(appRole, roleAliases)} />
           </div>
         </div>
       </header>
@@ -842,33 +800,20 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
             </div>
           </div>
 
-          {isAdmin ? (
-            refineMessage && (
-              <div
-                className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                  refineMessage.type === "success"
-                    ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300 border border-green-200"
-                    : "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300 border border-red-200"
-                }`}
-              >
-                {refineMessage.type === "success" ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                ) : (
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                )}
-                <span>{refineMessage.text}</span>
-              </div>
-            )
-          ) : (
-            <div className="border-t border-slate-100 pt-2.5 dark:border-slate-800 flex items-center gap-1.5 text-xs text-slate-500 italic">
-              <Shield className="h-3.5 w-3.5 text-slate-400" />
-              <span>
-                Bạn đang ở vai trò{" "}
-                <strong>
-                  {isEditor ? "Biên tập (Editor)" : "Chỉ xem (Viewer)"}
-                </strong>
-                . Quyền chỉnh sửa cấu trúc AI (Refine) dành riêng cho Quản trị viên (Admin).
-              </span>
+          {isAdmin && refineMessage && (
+            <div
+              className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
+                refineMessage.type === "success"
+                  ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300 border border-green-200"
+                  : "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300 border border-red-200"
+              }`}
+            >
+              {refineMessage.type === "success" ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{refineMessage.text}</span>
             </div>
           )}
         </div>
@@ -897,12 +842,12 @@ export const AppClientView: React.FC<AppClientViewProps> = ({
 
         {/* Entity Tabs (if multiple visible entities exist) */}
         {visibleEntities.length > 1 && (
-          <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 pb-2 dark:border-slate-800">
             {visibleEntities.map((entity, idx) => (
               <button
                 key={entity.entityName}
                 onClick={() => handleEntityChange(idx)}
-                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                className={`rounded-md px-3.5 py-1.5 text-sm font-semibold transition-all ${
                   selectedEntityIndex === idx
                     ? `${themeTokens.activeTab} shadow-sm`
                     : `bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-400 ${themeTokens.tabHover}`

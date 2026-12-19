@@ -8,6 +8,7 @@ import { prisma } from "@/server/db/prisma";
 import { requireAppRole } from "@/server/security/rbac";
 import { saveSpecSnapshot } from "@/server/services/specHistory";
 import { isGroupPrivate } from "@/lib/security/groupAccess";
+import { hasLineItemLookups } from "@/lib/validation/documentFields";
 
 export type PublicFormSettings = {
   isEnabled: boolean;
@@ -56,8 +57,8 @@ export async function getPublicFormSettingsAction(
             label: field.label,
             required: field.required,
             hasDefaultValue: field.defaultValue !== undefined && field.defaultValue !== "",
-            isInternalOnly: field.isInternalOnly === true || Boolean(field.formula) || field.fieldName === entity.booking?.status?.field,
-            isPublic: field.isPublic !== false && !field.formula && field.fieldName !== entity.booking?.status?.field,
+            isInternalOnly: field.isInternalOnly === true || Boolean(field.formula) || hasLineItemLookups(field) || field.fieldName === entity.booking?.status?.field,
+            isPublic: field.isPublic !== false && !field.formula && !hasLineItemLookups(field) && field.fieldName !== entity.booking?.status?.field,
           })),
         })),
       },
@@ -84,9 +85,12 @@ export async function savePublicFormSettingsAction(
     if (!spec || !entity) return { success: false, error: "Không tìm thấy dữ liệu cần chia sẻ." };
     if (isGroupPrivate(spec, entityName)) return { success: false, error: "Bảng giới hạn theo nhóm chỉ dùng nội bộ." };
 
-    const selected = new Set(entity.fields.filter((field) => !field.formula && field.fieldName !== entity.booking?.status?.field
+    const selected = new Set(entity.fields.filter((field) => !field.formula && !hasLineItemLookups(field) && field.fieldName !== entity.booking?.status?.field
       && publicFieldNames.includes(field.fieldName)).map((field) => field.fieldName));
     if (isEnabled) {
+      if (entity.fields.some((field) => field.required && hasLineItemLookups(field))) {
+        return { success: false, error: "Bảng có dòng hàng bắt buộc lấy dữ liệu từ danh mục nội bộ. Hãy chọn bảng khác cho biểu mẫu công khai." };
+      }
       if (!entity.fields.some((field) => selected.has(field.fieldName))) {
         return { success: false, error: "Hãy chọn ít nhất một trường công khai." };
       }

@@ -3,14 +3,14 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { FieldSpec } from "@/lib/schemas/appSpecSchema";
-import { lineItemLimit } from "@/lib/validation/documentFields";
+import { lineItemLimit, readLineItemSourceValue } from "@/lib/validation/documentFields";
 import { getRecords } from "@/server/actions/runtimeActions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Row = Record<string, unknown> & { id: string };
-type Option = { id: string; label: string };
+type Option = { id: string; label: string; copiedValues: Record<string, number | undefined> };
 
 export function LineItemsInput({ appId, field, value, preview, onChange, disabled }: {
   appId?: string;
@@ -33,8 +33,14 @@ export function LineItemsInput({ appId, field, value, preview, onChange, disable
     void Promise.all(linkedColumns.map(async ({ fieldName, relation }) => {
       if (!relation) return [fieldName, []] as const;
       const response = await requests.get(relation.targetEntity);
+      const destinations = columns.flatMap((column) => column.valueFrom?.relationColumn === fieldName
+        ? [{ column, sourceField: column.valueFrom.sourceField }]
+        : []);
       return [fieldName, (response?.data ?? []).map((row) => ({
         id: row.id, label: String(row.data[relation.displayField] ?? row.id),
+        copiedValues: Object.fromEntries(destinations.map(({ column, sourceField }) => [
+          column.fieldName, readLineItemSourceValue(column, row.data[sourceField]),
+        ])),
       }))] as const;
     })).then((entries) => {
       if (active) setOptions(Object.fromEntries(entries));
@@ -61,12 +67,21 @@ export function LineItemsInput({ appId, field, value, preview, onChange, disable
               <TableRow key={row.id}>
                 {columns.map((column) => {
                   const key = column.fieldName;
-                  const update = (next: string) => onChange(rows.map((item) => item.id === row.id ? { ...item, [key]: next } : item));
                   const label = `Dòng ${index + 1}, ${column.label}`;
                   const selected = typeof row[key] === "string" || typeof row[key] === "number" ? String(row[key]) : "";
                   const choices = options[key] ?? [];
+                  const update = (next: string) => {
+                    const choice = choices.find((option) => option.id === next);
+                    const copiedValues = Object.fromEntries(columns.filter((item) => item.valueFrom?.relationColumn === key)
+                      .map((item) => [item.fieldName, choice?.copiedValues[item.fieldName] ?? ""]));
+                    onChange(rows.map((item) => item.id === row.id ? { ...item, [key]: next, ...copiedValues } : item));
+                  };
                   return <TableCell key={key} className="min-w-28 p-2">
                     {column.formula ? <output aria-label={label}>{typeof computed.get(row.id)?.[key] === "number" ? Number(computed.get(row.id)?.[key]).toLocaleString("vi-VN", { maximumFractionDigits: 6 }) : "—"}</output>
+                      : column.valueFrom ? <output aria-label={label}>
+                        {selected !== "" ? Number(selected).toLocaleString("vi-VN", { maximumFractionDigits: 6 })
+                          : row[column.valueFrom.relationColumn] ? "Chưa có giá trị hợp lệ" : "—"}
+                      </output>
                       : column.relation ? <select aria-label={label} className="h-9 w-full rounded-md border bg-background px-2 text-sm" disabled={disabled} value={selected} onChange={(event) => update(event.target.value)}>
                         <option value="">Chọn {column.label.toLowerCase()}</option>
                         {selected && !choices.some((choice) => choice.id === selected) && <option value={selected}>{selected}</option>}

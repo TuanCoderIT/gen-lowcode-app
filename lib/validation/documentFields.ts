@@ -9,6 +9,7 @@ const asObject = (value: unknown): value is Values => Boolean(value && typeof va
 export const hasDocumentFields = (fields: FieldSpec[]) => fields.some((field) =>
   field.dataType === "line_items" || field.component === "LineItems" || field.lineItems || field.formula);
 export const lineItemLimit = (field: FieldSpec) => field.lineItems?.maxRows ?? 100;
+export const hasLineItemLookups = (field: FieldSpec) => Boolean(field.lineItems?.columns.some((column) => column.valueFrom));
 
 export class DocumentFieldError extends Error {
   constructor(public readonly fieldName: string, message: string) {
@@ -98,6 +99,15 @@ function parseColumn(column: LineItemColumn, raw: unknown) {
     throw new Error(`${column.label} nằm ngoài giới hạn cho phép.`);
   }
   return value;
+}
+
+export function readLineItemSourceValue(column: LineItemColumn, raw: unknown): number | undefined {
+  try {
+    const value = parseColumn(column, raw);
+    return typeof value === "number" ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function isActive(field: FieldSpec, values: Values) {
@@ -214,6 +224,14 @@ export function validateDocumentFields(spec: AppSpec): string[] {
         if (names.has(column.fieldName)) report(column.label, "Tên cột bị trùng hoặc được dành riêng.");
         names.add(column.fieldName);
         if (column.min !== undefined && column.max !== undefined && column.min > column.max) report(column.label, "Giới hạn nhỏ nhất lớn hơn lớn nhất.");
+        if (column.valueFrom) {
+          const { relationColumn, sourceField } = column.valueFrom;
+          const relation = field.lineItems.columns.find((item) => item.fieldName === relationColumn && !item.formula)?.relation;
+          const source = spec.entities.find((item) => item.entityName === relation?.targetEntity)?.fields.find((item) => item.fieldName === sourceField);
+          if (!numeric(column) || column.relation || column.formula || !numeric(source)) {
+            report(column.label, "Tự điền cần cột số hoặc tiền tệ và trường nguồn kiểu số hoặc tiền tệ từ một cột liên kết trong cùng dòng.");
+          }
+        }
         if (!column.relation) continue;
         const target = spec.entities.find((item) => item.entityName === column.relation?.targetEntity);
         if (column.dataType !== "string" || !target || target.entityName.startsWith("__") ||

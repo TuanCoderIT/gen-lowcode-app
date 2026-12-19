@@ -8,7 +8,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db/prisma";
 import { requireAppRole } from "@/server/security/rbac";
 import { checkAiRateLimit } from "@/server/security/rateLimiter";
-import { AppSpecSchema } from "@/lib/schemas/appSpecSchema";
+import { AppSpecSchema, FieldSchema } from "@/lib/schemas/appSpecSchema";
+import { DEFAULT_FIELD_COMPONENTS } from "@/lib/schema-evolution/validateSemanticSpec";
 import { CopilotApprovalSchema, CopilotProposalSchema, type CopilotProposal } from "@/lib/schemas/appCopilotSchema";
 import { CopilotChangeError, prepareCopilotChanges } from "@/lib/schema-evolution/appCopilotChanges";
 import { findBreakingChanges, type ExistingRecord } from "@/lib/schema-evolution/diffAppSpec";
@@ -248,9 +249,11 @@ NGUYÊN TẮC BẮT BUỘC:
    - add_entity: changesJson là metadata đầy đủ của bảng mới với entityName PascalCase, tableName snake_case, displayName và fields.
    - update_entity: chỉ định entityName hiện có, hỗ trợ displayName, business, printTemplate, booking, groupAccess.
    - add_field: chỉ định entityName hiện có, changesJson chứa fieldName snake_case, label, dataType, component và cấu hình mới.
-   - update_field: chỉ định entityName và fieldName hiện có. Thay thế từng thuộc tính được gửi. Dùng null để bỏ một thuộc tính tùy chọn, ví dụ relation khi chuyển sang Select có options. Select/MultiSelect không có relation cần options với value khác nhau, không trống. Bỏ trường, đổi mã trường và đổi mã bảng chưa được hỗ trợ.
+   - update_field: chỉ định entityName và fieldName hiện có ở cấp operation. changesJson chỉ chứa thuộc tính cần sửa, không lặp lại fieldName ở cấp ngoài của JSON. Vẫn giữ fieldName của từng cột trong lineItems.columns. Dùng null để bỏ một thuộc tính tùy chọn, ví dụ relation khi chuyển sang Select có options. Select/MultiSelect không có relation cần options với value khác nhau, không trống. Bỏ trường, đổi mã trường và đổi mã bảng chưa được hỗ trợ.
    - rename_options: chỉ định entityName và fieldName hiện có. Khi đổi tên hiển thị của lựa chọn, changesJson ánh xạ mã value hiện có sang nhãn mới, ví dụ {"present":"Đi học","late":"Đi muộn"}. Giữ mọi mã và các lựa chọn còn lại. Chỉ thay danh sách options bằng update_field khi người dùng yêu cầu thêm/bỏ lựa chọn hoặc đổi mã rõ ràng.
 3. Trường mới mặc định riêng tư. Với các trường hiện có, chỉ cho phép tắt công khai bằng isPublic: false hoặc isInternalOnly: true.
+4. Để tự điền đơn giá khi nhân viên chọn sản phẩm trong bảng dòng hàng hiện có, giữ nguyên mã bảng, trường và tất cả cột. Dùng update_field để gửi lại đầy đủ lineItems và đặt isPublic: false. Trên cột đơn giá kiểu currency hoặc number, khai báo valueFrom: {"relationColumn":"product_id","sourceField":"sale_price"}, dùng đúng mã cột liên kết cùng dòng và mã trường giá trong bảng sản phẩm thực tế. Cột đơn giá tự điền không có formula. Giữ công thức nhân số lượng với đơn giá ở cột thành tiền. Nếu chưa xác định được trường giá hoặc cột liên kết, hỏi lại. Công thức chỉ hỗ trợ value, add, subtract, multiply, divide.
+5. Dùng đúng tên component trong danh sách: ${FieldSchema.shape.component.options.join(", ")}. Khi tạo trường hoặc bảng mới, chọn component mặc định theo dataType: ${JSON.stringify(DEFAULT_FIELD_COMPONENTS)}. Trường string có relation hoặc options dùng Select. Phiếu nhập nhiều mặt hàng có thể dùng trường line_items với component LineItems và cấu hình lineItems.columns. Mỗi cột con chỉ cần kiểu string, number hoặc currency và không có component riêng.
 
 LỊCH SỬ HỘI THOẠI:
 ${formattedHistory || "(Bắt đầu cuộc trò chuyện)"}

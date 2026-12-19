@@ -185,7 +185,7 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
         <Button
           variant="ghost"
           size="sm"
-          className="-ml-3 h-8 text-xs font-semibold uppercase tracking-wider"
+          className="-ml-3 h-9 text-sm font-semibold"
           onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
         >
           {field.label}
@@ -345,7 +345,7 @@ export const DynamicTable: React.FC<DynamicTableProps> = ({
       cols.push({
         id: "actions",
         header: () => (
-          <div className="text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <div className="text-right text-sm font-semibold text-slate-500">
             Thao tác
           </div>
         ),

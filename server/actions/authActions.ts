@@ -5,6 +5,7 @@ import { prisma } from "@/server/db/prisma";
 import { auth, signOut } from "@/server/security/auth";
 import { getClientIp } from "@/server/security/clientIp";
 import { checkRateLimit } from "@/server/security/rateLimiter";
+import { getHomeAccess } from "@/server/security/homeAccess";
 import { z } from "zod";
 
 const RegisterSchema = z.object({
@@ -103,8 +104,7 @@ export async function logoutAction() {
 /**
  * Điều hướng thông minh sau đăng nhập:
  * - Tôn trọng callbackUrl nội bộ hợp lệ nếu có.
- * - Với người dùng thường không sở hữu app nào và chỉ là thành viên của đúng 1 app,
- *   đưa thẳng vào /app/[appId] thay vì trang chọn Workspace.
+ * - Đưa thành viên chỉ được mời vào ứng dụng hoặc danh sách ứng dụng của họ.
  */
 export async function getPostLoginRedirectAction(callbackUrl?: string): Promise<string> {
   if (
@@ -122,30 +122,8 @@ export async function getPostLoginRedirectAction(callbackUrl?: string): Promise<
     const userId = session?.user?.id;
     if (!userId) return "/";
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { platformRole: true },
-    });
-    if (!user || user.platformRole === "SUPER_ADMIN") {
-      return "/";
-    }
-
-    const ownedCount = await prisma.appDefinition.count({
-      where: { ownerId: userId },
-    });
-    if (ownedCount > 0) {
-      return "/";
-    }
-
-    const memberships = await prisma.appMember.findMany({
-      where: { userId },
-      select: { appId: true },
-      take: 2,
-    });
-    if (memberships.length === 1) {
-      return `/app/${memberships[0].appId}`;
-    }
-    return "/";
+    const access = await getHomeAccess(userId);
+    return access?.appDestination ?? "/";
   } catch {
     return "/";
   }

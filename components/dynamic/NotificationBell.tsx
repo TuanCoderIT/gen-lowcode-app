@@ -122,7 +122,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ appId }) => 
           <button
             type="button"
             onClick={() => setHasUnread(false)}
-            className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
           >
             <Check className="h-3 w-3" />
             Đã đọc
@@ -145,9 +145,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ appId }) => 
                   <p className="font-medium text-slate-800 dark:text-slate-200 line-clamp-2">
                     {item.summary}
                   </p>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+                  <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
                     {item.targetEntity && (
-                      <span className="rounded bg-slate-100 px-1 py-0.2 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      <span className="rounded bg-slate-100 px-1 py-0.2 font-mono text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {item.targetEntity}
                       </span>
                     )}
@@ -163,7 +163,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ appId }) => 
         </div>
 
         <div className="border-t border-slate-100 p-2 text-center dark:border-slate-800">
-          <span className="text-[11px] text-slate-400">
+          <span className="text-xs text-slate-400">
             Tự động đồng bộ với Webhook & Audit Trail
           </span>
         </div>

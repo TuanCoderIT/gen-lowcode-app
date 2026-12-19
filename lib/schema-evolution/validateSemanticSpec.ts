@@ -1,4 +1,22 @@
-import type { AppSpec, FieldSpec } from "@/lib/schemas/appSpecSchema";
+import type { AppSpec, FieldSpec, FieldType } from "@/lib/schemas/appSpecSchema";
+
+export const DEFAULT_FIELD_COMPONENTS: Record<FieldType, FieldSpec["component"]> = {
+  string: "TextInput",
+  number: "NumberInput",
+  boolean: "Checkbox",
+  date: "DatePicker",
+  textarea: "Textarea",
+  currency: "CurrencyInput",
+  phone: "PhoneInput",
+  multiselect: "MultiSelect",
+  rating: "Rating",
+  address: "AddressInput",
+  file: "FileUpload",
+  signature: "SignaturePad",
+  vietqr: "VietQRInput",
+  location: "LocationPicker",
+  line_items: "LineItems",
+};
 
 export interface SemanticValidationResult {
   spec: AppSpec;

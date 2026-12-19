@@ -1,5 +1,6 @@
 import type { AppSpec, EntitySpec, FieldSpec } from "@/lib/schemas/appSpecSchema";
 import { buildRuntimeZodSchema } from "@/lib/validation/buildRuntimeZod";
+import { hasLineItemLookups } from "@/lib/validation/documentFields";
 import { isGroupPrivate } from "@/lib/security/groupAccess";
 
 export function isPublicFormEnabled(spec: Pick<AppSpec, "publicForm">) {
@@ -16,6 +17,7 @@ export function isPublicFormExpired(spec: Pick<AppSpec, "publicForm">, now = Dat
 export function getPublicFields(entity: EntitySpec): FieldSpec[] {
   return entity.fields.filter((field) => field.isPublic !== false
     && !field.formula
+    && !hasLineItemLookups(field)
     && field.fieldName !== entity.booking?.status?.field
     && !entity.business?.managedFields.some((item) => item.field === field.fieldName)
     && entity.business?.access?.assignmentField !== field.fieldName);

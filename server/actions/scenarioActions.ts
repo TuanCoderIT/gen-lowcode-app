@@ -11,6 +11,7 @@ import { generateMockDataAction } from "@/server/actions/aiActions";
 import { type AppSpec } from "@/lib/schemas/appSpecSchema";
 import { prisma } from "@/server/db/prisma";
 import { auth } from "@/server/security/auth";
+import { APP_CREATION_FORBIDDEN, getHomeAccess } from "@/server/security/homeAccess";
 import { checkAiRateLimit } from "@/server/security/rateLimiter";
 
 type DemoScenarioResult = {
@@ -76,6 +77,9 @@ export async function createDemoScenarioAction(
     if (!ownerId) {
       return { success: false, error: "Vui lòng đăng nhập để tạo ứng dụng." };
     }
+
+    const access = await getHomeAccess(ownerId);
+    if (!access || access.appDestination) return { success: false, error: APP_CREATION_FORBIDDEN };
 
     const aiLimitError = checkAiRateLimit(ownerId);
     if (aiLimitError) {

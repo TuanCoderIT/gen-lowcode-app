@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { AppSpecSchema, FieldSchema, type FieldSpec } from "@/lib/schemas/appSpecSchema";
 import { findBreakingChanges } from "@/lib/schema-evolution/diffAppSpec";
+import { prepareCopilotChanges } from "@/lib/schema-evolution/appCopilotChanges";
 import { DocumentFieldError, prepareDocumentData, validateDocumentFields } from "@/lib/validation/documentFields";
+import { getPublicFields } from "@/lib/public-form/publicForm";
 
 const fields: FieldSpec[] = [
   FieldSchema.parse({
@@ -71,5 +73,29 @@ describe("dòng chứng từ và công thức", () => {
     const after = structuredClone(app);
     after.entities[0].fields[0].lineItems!.columns = fields[0].lineItems!.columns.filter((column) => column.fieldName !== "price");
     expect(findBreakingChanges(app, after, [{ entityName: "Order", data: input }])).toEqual([expect.stringContaining("Đơn giá")]);
+  });
+
+  it("chỉ cho tự điền từ trường nguồn kiểu số trên bảng liên kết và ẩn bảng dòng khỏi biểu mẫu công khai", () => {
+    const updated = structuredClone(app);
+    const order = updated.entities[0];
+    const columns = order.fields[0].lineItems!.columns;
+    columns[0].relation = { targetEntity: "Product", displayField: "name" };
+    columns[2].valueFrom = { relationColumn: "product", sourceField: "sale_price" };
+    updated.entities.push({ entityName: "Product", tableName: "products", displayName: "Sản phẩm", fields: [
+      FieldSchema.parse({ fieldName: "name", label: "Tên", dataType: "string", component: "TextInput" }),
+      FieldSchema.parse({ fieldName: "sale_price", label: "Giá bán", dataType: "currency", component: "CurrencyInput" }),
+    ] });
+    expect(validateDocumentFields(updated)).toEqual([]);
+    expect(getPublicFields(order)).not.toContain(order.fields[0]);
+    const before = structuredClone(updated);
+    delete before.entities[0].fields[0].lineItems!.columns[2].valueFrom;
+    const proposal = prepareCopilotChanges(before, [{
+      operation: "update_field", entityName: "Order", fieldName: "items",
+      changesJson: JSON.stringify({ fieldName: "items", lineItems: order.fields[0].lineItems, isPublic: false }),
+    }]);
+    expect(proposal.spec.entities[0].fields[0].lineItems?.columns[2].valueFrom).toEqual(columns[2].valueFrom);
+    expect(findBreakingChanges(before, proposal.spec, [{ entityName: "Order", data: input }])).toEqual([]);
+    columns[2].valueFrom.sourceField = "name";
+    expect(validateDocumentFields(updated)).toEqual([expect.stringContaining("Tự điền")]);
   });
 });

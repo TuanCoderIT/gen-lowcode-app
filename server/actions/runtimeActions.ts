@@ -454,7 +454,7 @@ export async function createRecord(
         data = { ...data, [entity.booking.status.field]: entity.booking.status.initial };
       }
       if (entity && (entity.business || hasDocumentFields(entity.fields))) {
-        data = await prepareBusinessRecord(prisma, appId, entity, data, authCheck);
+        data = await prepareBusinessRecord(prisma, appId, entity, data, authCheck, { spec });
       }
       await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck, data);
 
@@ -578,7 +578,7 @@ export async function updateRecord(
           merged[field] = existing[field];
         }
         data = entity.business || hasDocumentFields(entity.fields) || stockFields.size
-          ? await prepareBusinessRecord(prisma, appId, entity, merged, authCheck, { existing }) : merged;
+          ? await prepareBusinessRecord(prisma, appId, entity, merged, authCheck, { existing, spec }) : merged;
         await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck, data);
         businessWhere = { ...scope, updatedAt: record.updatedAt };
       }
@@ -663,6 +663,9 @@ export async function deleteRecord(
       effectiveRole = authCheck.role || effectiveRole;
 
       const spec = await getRecordSpec(appId);
+      if (authCheck.role === "EDITOR" && spec?.permissions?.editorCanDelete === false) {
+        return { success: false, error: "Biên tập viên không có quyền xóa bản ghi trong ứng dụng này." };
+      }
       await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck);
       const policy = spec ? await recordAccessScope(spec, appId, entityName, authCheck, "write") : {};
       if (policy.createdBy) {
@@ -765,7 +768,7 @@ export async function bulkImportRecordsAction(
     const entity = spec?.entities.find((item) => item.entityName === entityName);
     if (entity && (entity.business || hasDocumentFields(entity.fields))) {
       const validated = [];
-      for (const record of records) validated.push(await prepareBusinessRecord(prisma, appId, entity, record, authCheck));
+      for (const record of records) validated.push(await prepareBusinessRecord(prisma, appId, entity, record, authCheck, { spec }));
       records = validated;
     }
     await assertGroupRecordWrite(prisma, spec, appId, entityName, authCheck);

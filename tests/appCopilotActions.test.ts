@@ -71,6 +71,41 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("Copilot nâng cấp ứng dụng", () => {
+  it("xem trước và thêm bảng nhập hàng khi AI gửi thiếu hoặc sai tên component ở trường mới", async () => {
+    const intakeOperation = {
+      operation: "add_entity",
+      changesJson: JSON.stringify({
+        entityName: "PurchaseReceipt", tableName: "purchase_receipts", displayName: "Phiếu nhập hàng",
+        fields: [
+          { fieldName: "receipt_code", label: "Số phiếu", dataType: "string", component: "TextInput" },
+          { fieldName: "received_on", label: "Ngày nhập", dataType: "date" },
+          { fieldName: "status", label: "Trạng thái", dataType: "string", component: "Dropdown",
+            options: [{ label: "Nháp", value: "draft" }, { label: "Đã nhập", value: "received" }] },
+          { fieldName: "items", label: "Danh sách hàng nhập", dataType: "line_items", component: "TableInput",
+            lineItems: { columns: [
+              { fieldName: "item_name", label: "Mặt hàng", dataType: "string", required: true },
+              { fieldName: "quantity", label: "Số lượng", dataType: "number", required: true, min: 1 },
+            ] } },
+        ],
+      }),
+    };
+    mocks.generateObject.mockResolvedValue({ object: {
+      mode: "propose_refine", message: "Xem đề xuất", quickReplies: [],
+      proposedChange: { title: "Thêm phiếu nhập", summary: "Tạo bảng mới", operations: [intakeOperation] },
+    } });
+
+    const proposal = await sendAppCopilotMessageAction(appId, [], "Thêm bảng nhập hàng");
+    expect(proposal.success).toBe(true);
+    expect(proposal.data?.proposedChange?.preview[0]).toContain("Thêm bảng Phiếu nhập hàng");
+    expect(mocks.updateApp).not.toHaveBeenCalled();
+
+    expect(await applyAppCopilotChangeAction(appId, proposal.data?.proposedChange?.approval)).toEqual({ success: true });
+    const saved = AppSpecSchema.parse(mocks.updateApp.mock.calls[0][0].data.spec);
+    expect(saved.entities[0]).toEqual(spec.entities[0]);
+    expect(saved.entities[1].fields.map(({ component }) => component)).toEqual(["TextInput", "DatePicker", "Select", "LineItems"]);
+    expect(saved.entities[1].fields[3].lineItems?.columns).toHaveLength(2);
+  });
+
   it("xem trước nhãn và áp dụng đúng thay đổi mà chỉ gọi Gemini một lần", async () => {
     mocks.generateObject.mockResolvedValue({ object: {
       mode: "propose_refine", message: "Đã cập nhật", quickReplies: [],
@@ -135,7 +170,7 @@ describe("Copilot nâng cấp ứng dụng", () => {
       ...approval,
       operations: [{ ...approval.operations[0], operation: "update_field", changesJson: '{"fieldName":"new_status"}' }],
     });
-    expect(rejected.success).toBe(false);
+    expect(rejected).toEqual({ success: false, error: "Không thể đổi mã của trường “Trạng thái”. Hãy giữ mã “status”." });
     expect(mocks.updateApp).not.toHaveBeenCalled();
   });
 

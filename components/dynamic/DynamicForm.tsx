@@ -493,7 +493,7 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
             variant="outline"
             onClick={onCancel}
             disabled={loading}
-            className="w-full sm:w-auto h-10 sm:h-9 text-xs"
+            className="h-10 w-full text-sm sm:w-auto"
           >
             Hủy bỏ
           </Button>
@@ -501,7 +501,7 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
         <Button
           type="submit"
           disabled={loading}
-          className="w-full sm:w-auto min-w-[120px] h-10 sm:h-9 text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+          className="h-10 w-full min-w-[120px] bg-slate-900 text-sm font-medium text-white hover:bg-slate-800 sm:w-auto dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
         >
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {loading ? "Đang xử lý..." : submitText}

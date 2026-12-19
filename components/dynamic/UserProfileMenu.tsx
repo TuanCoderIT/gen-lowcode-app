@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { LogOut, ShieldCheck, User as UserIcon, Loader2, Sparkles } from "lucide-react";
+import { Layers, LogOut, ShieldCheck, User as UserIcon, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface UserProfileMenuProps {
@@ -15,9 +15,10 @@ interface UserProfileMenuProps {
     image?: string | null;
     platformRole?: string | null;
   } | null;
+  appRoleLabel?: string;
 }
 
-export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ user }) => {
+export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ user, appRoleLabel }) => {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -75,18 +76,19 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ user }) => {
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2 rounded-full p-1 pl-2 transition hover:bg-slate-100 dark:hover:bg-slate-800"
       >
-        <div className="text-right hidden sm:block">
-          <p className="text-xs font-semibold leading-none text-slate-900 dark:text-slate-100">
+        <div className="hidden max-w-32 text-right sm:block xl:max-w-40">
+          <p className="text-sm font-semibold leading-tight [overflow-wrap:anywhere] text-slate-900 dark:text-slate-100">
             {user.name || user.email}
           </p>
           <span
-            className={`mt-0.5 inline-block text-[10px] font-medium ${
+            title={appRoleLabel ? `Vai trò trong ứng dụng: ${appRoleLabel}` : undefined}
+            className={`mt-0.5 block truncate text-xs font-medium ${
               isSuperAdmin
                 ? "text-purple-600 dark:text-purple-400 font-bold"
                 : "text-slate-500 dark:text-slate-400"
             }`}
           >
-            {isSuperAdmin ? "Super Admin" : "Citizen Dev"}
+            {appRoleLabel ?? (isSuperAdmin ? "Super Admin" : "Citizen Dev")}
           </span>
         </div>
 
@@ -112,20 +114,24 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ user }) => {
           />
           <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-800 dark:bg-slate-900 z-50 animate-in fade-in-0 zoom-in-95">
             <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
-              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+              <p className="text-xs font-semibold [overflow-wrap:anywhere] text-slate-900 dark:text-slate-100">
                 {user.name || "Người dùng"}
               </p>
-              <p className="text-[11px] text-slate-500 truncate dark:text-slate-400">
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                 {user.email}
               </p>
               <div className="mt-1.5 flex items-center gap-1">
-                {isSuperAdmin ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
+                {appRoleLabel ? (
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Vai trò trong ứng dụng · {appRoleLabel}
+                  </p>
+                ) : isSuperAdmin ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-purple-50 px-1.5 py-0.5 text-xs font-semibold text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
                     <ShieldCheck className="h-3 w-3" />
                     Quản trị Hệ thống
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                  <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
                     <UserIcon className="h-3 w-3" />
                     Citizen Developer
                   </span>
@@ -134,6 +140,16 @@ export const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ user }) => {
             </div>
 
             <div className="py-1 border-b border-slate-100 dark:border-slate-800 space-y-0.5">
+              {appRoleLabel && (
+                <Link
+                  href="/app"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 transition"
+                >
+                  <Layers className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>Ứng dụng của bạn</span>
+                </Link>
+              )}
               <Link
                 href="/profile"
                 onClick={() => setIsOpen(false)}
